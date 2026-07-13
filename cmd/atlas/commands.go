@@ -30,6 +30,7 @@ func cmdIssue(out io.Writer, c *client, args []string) int {
 	scope := fs.String("scope", "", "comma-separated capabilities, e.g. read:orders,write:audit (required)")
 	ttl := fs.Int("ttl", 3600, "lifetime in seconds")
 	quiet := fs.Bool("q", false, "print only the record (for piping to `atlas verify -`)")
+	asJSON := fs.Bool("json", false, "output structured JSON")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -44,6 +45,9 @@ func cmdIssue(out io.Writer, c *client, args []string) int {
 	if err != nil {
 		fmt.Fprintln(out, "issue failed:", err)
 		return exitError
+	}
+	if *asJSON {
+		return writeJSON(out, r)
 	}
 	if *quiet {
 		fmt.Fprintln(out, r.Record)
