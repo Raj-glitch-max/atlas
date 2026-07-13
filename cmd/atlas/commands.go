@@ -68,6 +68,8 @@ func cmdVerify(out io.Writer, c *client, args []string) int {
 	bundle := fs.String("bundle", "trust-bundle.json", "trust bundle file (with --offline)")
 	maxStale := fs.Duration("max-staleness", 5*time.Minute, "your freshness budget R for the bundled revocation snapshot (with --offline)")
 	requireScope := fs.String("require-scope", "", "authorize a specific action: pass only if the capability is valid AND grants this scope (turns verify into an authz gate for a tool adapter)")
+	asJSON := fs.Bool("json", false, "output structured JSON")
+	quiet := fs.Bool("q", false, "suppress output; rely on exit code (0 accept, 3 reject/inconclusive)")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -84,6 +86,31 @@ func cmdVerify(out io.Writer, c *client, args []string) int {
 		fmt.Fprintln(out, "verify failed:", err)
 		return exitError
 	}
+	code, authorized, reason := evaluateScopeGate(rec, *requireScope, r.Accept)
+	if *asJSON {
+		type verifyJSON struct {
+			*verifyResp
+			Mode          string `json:"mode"`
+			RequiredScope string `json:"requiredScope,omitempty"`
+			Authorized    *bool  `json:"authorized,omitempty"`
+			Reason        string `json:"reason,omitempty"`
+		}
+		payload := verifyJSON{verifyResp: r, Mode: "online"}
+		if *requireScope != "" {
+			payload.RequiredScope = *requireScope
+			payload.Authorized = &authorized
+			if !authorized {
+				payload.Reason = reason
+			}
+		}
+		if writeJSON(out, payload) != exitOK {
+			return exitError
+		}
+		return code
+	}
+	if *quiet {
+		return code
+	}
 	label := strings.ToUpper(r.Decision)
 	fmt.Fprintf(out, "%s  (%dµs)", label, r.LatencyMicros)
 	if len(r.Causes) > 0 {
@@ -99,7 +126,26 @@ func cmdVerify(out io.Writer, c *client, args []string) int {
 		fmt.Fprintf(tw, "  %s\t%s\t%s\n", e.Check, e.Outcome, cause)
 	}
 	tw.Flush()
-	return scopeGate(out, rec, *requireScope, r.Accept)
+	return printScopeGate(out, *requireScope, code, authorized, reason)
+}
+
+// evaluateScopeGate computes the authorization verdict on top of an
+// authentication verdict without writing to output.
+func evaluateScopeGate(rec, requireScope string, accepted bool) (code int, authorized bool, reason string) {
+	if requireScope == "" {
+		if !accepted {
+			return exitNonPass, false, ""
+		}
+		return exitOK, true, ""
+	}
+	if accepted && recordGrantsScope(rec, requireScope) {
+		return exitOK, true, ""
+	}
+	reason = "capability not accepted"
+	if accepted {
+		reason = fmt.Sprintf("valid, but does not grant %q", requireScope)
+	}
+	return exitNonPass, false, reason
 }
 
 // scopeGate applies the optional --require-scope authorization check on top of
@@ -107,20 +153,17 @@ func cmdVerify(out io.Writer, c *client, args []string) int {
 // scope grants the requested action. This is the exact decision a tool adapter
 // makes before acting with its own credential.
 func scopeGate(out io.Writer, rec, requireScope string, accepted bool) int {
+	code, authorized, reason := evaluateScopeGate(rec, requireScope, accepted)
+	return printScopeGate(out, requireScope, code, authorized, reason)
+}
+
+func printScopeGate(out io.Writer, requireScope string, code int, authorized bool, reason string) int {
 	if requireScope == "" {
-		if !accepted {
-			return exitNonPass
-		}
-		return exitOK
+		return code
 	}
-	granted := accepted && recordGrantsScope(rec, requireScope)
-	if granted {
+	if authorized {
 		fmt.Fprintf(out, "authorized: YES  (grants %q)\n", requireScope)
 		return exitOK
-	}
-	reason := "capability not accepted"
-	if accepted {
-		reason = fmt.Sprintf("valid, but does not grant %q", requireScope)
 	}
 	fmt.Fprintf(out, "authorized: NO   (%s)\n", reason)
 	return exitNonPass
