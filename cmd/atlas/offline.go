@@ -98,6 +98,10 @@ func cmdBundle(out io.Writer, c *client, args []string) int {
 // the bundle — no server, no network. When requireScope is non-empty it also
 // applies the authorization gate (valid AND grants the action).
 func verifyOffline(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string) int {
+	return verifyOfflineWithOptions(out, bundlePath, rec, maxStaleness, requireScope, false, false)
+}
+
+func verifyOfflineWithOptions(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string, asJSON, quiet bool) int {
 	raw, err := record.ReadBundleFile(bundlePath)
 	if err != nil {
 		fmt.Fprintln(out, "offline verify: read bundle:", err)
@@ -197,6 +201,68 @@ func verifyOffline(out io.Writer, bundlePath, rec string, maxStaleness time.Dura
 	start := time.Now()
 	verdict, trace := v.Verify([]byte(rec), spiffeid.ID{})
 	elapsed := time.Since(start)
+	snapAge := time.Since(b.Revocation.AsOf)
+
+	code, authorized, reason := evaluateScopeGate(rec, requireScope, verdict.IsAccept())
+	cs := make([]string, 0, len(verdict.Causes))
+	for _, c := range verdict.Causes {
+		cs = append(cs, c.String())
+	}
+
+	if asJSON {
+		decision := "inconclusive"
+		switch {
+		case verdict.IsAccept():
+			decision = "accept"
+		case verdict.Decision == verify.Reject:
+			decision = "reject"
+		}
+		traceEntries := make([]traceEntry, 0, len(trace.Entries))
+		for _, e := range trace.Entries {
+			traceEntries = append(traceEntries, traceEntry{
+				Check:   string(e.Check),
+				Outcome: e.Outcome.String(),
+				Cause:   e.Cause.String(),
+				Detail:  e.Detail,
+			})
+		}
+		payload := struct {
+			Mode             string       `json:"mode"`
+			Decision         string       `json:"decision"`
+			Accept           bool         `json:"accept"`
+			Causes           []string     `json:"causes"`
+			Trace            []traceEntry `json:"trace"`
+			LatencyMicros    int64        `json:"latencyMicros"`
+			SnapshotAgeMs    int64        `json:"snapshotAgeMs"`
+			MaxStalenessMs   int64        `json:"maxStalenessMs"`
+			RequiredScope    string       `json:"requiredScope,omitempty"`
+			Authorized       *bool        `json:"authorized,omitempty"`
+			AuthorizationErr string       `json:"reason,omitempty"`
+		}{
+			Mode:           "offline",
+			Decision:       decision,
+			Accept:         verdict.IsAccept(),
+			Causes:         cs,
+			Trace:          traceEntries,
+			LatencyMicros:  elapsed.Microseconds(),
+			SnapshotAgeMs:  snapAge.Milliseconds(),
+			MaxStalenessMs: maxStaleness.Milliseconds(),
+		}
+		if requireScope != "" {
+			payload.RequiredScope = requireScope
+			payload.Authorized = &authorized
+			if !authorized {
+				payload.AuthorizationErr = reason
+			}
+		}
+		if writeJSON(out, payload) != exitOK {
+			return exitError
+		}
+		return code
+	}
+	if quiet {
+		return code
+	}
 
 	label := "INCONCLUSIVE"
 	switch {
@@ -206,12 +272,8 @@ func verifyOffline(out io.Writer, bundlePath, rec string, maxStaleness time.Dura
 		label = "REJECT"
 	}
 	fmt.Fprintf(out, "%s  (offline · %s · snapshot age %s / budget %s)",
-		label, elapsed.Round(time.Microsecond), time.Since(b.Revocation.AsOf).Round(time.Millisecond), maxStaleness)
-	if len(verdict.Causes) > 0 {
-		cs := make([]string, 0, len(verdict.Causes))
-		for _, c := range verdict.Causes {
-			cs = append(cs, c.String())
-		}
+		label, elapsed.Round(time.Microsecond), snapAge.Round(time.Millisecond), maxStaleness)
+	if len(cs) > 0 {
 		fmt.Fprintf(out, "  %s", strings.Join(cs, ", "))
 	}
 	fmt.Fprintln(out)
@@ -224,7 +286,7 @@ func verifyOffline(out io.Writer, bundlePath, rec string, maxStaleness time.Dura
 		fmt.Fprintf(tw, "  %s\t%s\t%s\n", string(e.Check), e.Outcome.String(), cause)
 	}
 	tw.Flush()
-	return scopeGate(out, rec, requireScope, verdict.IsAccept())
+	return printScopeGate(out, requireScope, code, authorized, reason)
 }
 
 type sysClock struct{}

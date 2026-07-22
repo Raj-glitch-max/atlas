@@ -79,7 +79,7 @@ func cmdVerify(out io.Writer, c *client, args []string) int {
 		return exitUsage
 	}
 	if *offline {
-		return verifyOffline(out, *bundle, rec, *maxStale, *requireScope)
+		return verifyOfflineWithOptions(out, *bundle, rec, *maxStale, *requireScope, *asJSON, *quiet)
 	}
 	r, err := c.verify(rec)
 	if err != nil {
