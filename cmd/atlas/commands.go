@@ -282,19 +282,52 @@ func cmdRevoke(out io.Writer, c *client, args []string) int {
 	return exitOK
 }
 
-func cmdDelegations(out io.Writer, c *client, _ []string) int {
+func cmdDelegations(out io.Writer, c *client, args []string) int {
+	fs := flag.NewFlagSet("delegations", flag.ContinueOnError)
+	fs.SetOutput(out)
+	asJSON := fs.Bool("json", false, "output structured JSON")
+	onlyActive := fs.Bool("active", false, "show only non-revoked delegations")
+	onlyRevoked := fs.Bool("revoked", false, "show only revoked delegations")
+	principalFilter := fs.String("principal", "", "filter by principal SPIFFE ID substring")
+	delegateFilter := fs.String("delegate", "", "filter by delegate SPIFFE ID substring")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	if *onlyActive && *onlyRevoked {
+		fmt.Fprintln(out, "delegations: --active and --revoked are mutually exclusive")
+		return exitUsage
+	}
 	ds, err := c.delegations()
 	if err != nil {
 		fmt.Fprintln(out, "delegations failed:", err)
 		return exitError
 	}
-	if len(ds) == 0 {
+	filtered := make([]delegation, 0, len(ds))
+	for _, d := range ds {
+		if *onlyActive && d.Revoked {
+			continue
+		}
+		if *onlyRevoked && !d.Revoked {
+			continue
+		}
+		if *principalFilter != "" && !strings.Contains(d.Principal, *principalFilter) {
+			continue
+		}
+		if *delegateFilter != "" && !strings.Contains(d.Delegate, *delegateFilter) {
+			continue
+		}
+		filtered = append(filtered, d)
+	}
+	if *asJSON {
+		return writeJSON(out, map[string]any{"delegations": filtered})
+	}
+	if len(filtered) == 0 {
 		fmt.Fprintln(out, "no delegations issued yet")
 		return exitOK
 	}
 	tw := tabwriter.NewWriter(out, 0, 2, 2, ' ', 0)
 	fmt.Fprintln(tw, "INSTANCE\tPRINCIPAL\tDELEGATE\tSCOPE\tSTATUS")
-	for _, d := range ds {
+	for _, d := range filtered {
 		status := "active"
 		if d.Revoked {
 			status = "revoked"
