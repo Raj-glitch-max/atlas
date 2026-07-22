@@ -87,3 +87,23 @@ func TestVerifyOnlineJSONAndQuiet(t *testing.T) {
 		t.Fatalf("quiet reject expected exit %d empty out, got %d %q", exitNonPass, code, out.String())
 	}
 }
+
+func TestInspectJSONOutput(t *testing.T) {
+	rec := sampleJWS("read:orders", "write:audit")
+	var out bytes.Buffer
+	if code := run([]string{"inspect", "--json", rec}, &out); code != exitOK {
+		t.Fatalf("inspect --json exit=%d out=%s", code, out.String())
+	}
+	var got struct {
+		Header         map[string]any `json:"header"`
+		Claims         map[string]any `json:"claims"`
+		SignatureBytes int            `json:"signatureBytes"`
+		Verified       bool           `json:"verified"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("decode inspect json: %v\n%s", err, out.String())
+	}
+	if got.Header["alg"] != "ES256" || got.Claims["sub"] != "spiffe://domain-a.test/p" || got.SignatureBytes != 4 || got.Verified {
+		t.Fatalf("unexpected inspect json: %+v", got)
+	}
+}
