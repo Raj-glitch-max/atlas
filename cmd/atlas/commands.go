@@ -260,15 +260,25 @@ func indent(raw []byte) string {
 }
 
 func cmdRevoke(out io.Writer, c *client, args []string) int {
-	if len(args) != 1 {
-		fmt.Fprintln(out, "usage: atlas revoke <instance>")
+	fs := flag.NewFlagSet("revoke", flag.ContinueOnError)
+	fs.SetOutput(out)
+	asJSON := fs.Bool("json", false, "output structured JSON")
+	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
-	if err := c.revoke(args[0]); err != nil {
+	if fs.NArg() != 1 {
+		fmt.Fprintln(out, "usage: atlas revoke [--json] <instance>")
+		return exitUsage
+	}
+	inst := fs.Arg(0)
+	if err := c.revoke(inst); err != nil {
 		fmt.Fprintln(out, "revoke failed:", err)
 		return exitError
 	}
-	fmt.Fprintf(out, "revoked %s\n", args[0])
+	if *asJSON {
+		return writeJSON(out, map[string]any{"revoked": true, "instance": inst})
+	}
+	fmt.Fprintf(out, "revoked %s\n", inst)
 	return exitOK
 }
 
