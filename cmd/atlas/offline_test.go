@@ -173,3 +173,52 @@ func TestOfflineTamperedBundleRefused(t *testing.T) {
 		t.Fatalf("output: %s", out.String())
 	}
 }
+
+func TestOfflineVerifyJSONAcceptRejectStale(t *testing.T) {
+	// Accept with scope gate
+	path, rec := buildBundle(t, false, time.Now())
+	var out bytes.Buffer
+	if code := run([]string{"verify", "--offline", "--bundle", path, "--max-staleness", "10m", "--require-scope", "read:orders", "--json", rec}, &out); code != exitOK {
+		t.Fatalf("offline --json accept exit=%d out=%s", code, out.String())
+	}
+	var res struct {
+		Mode         string   `json:"mode"`
+		Decision     string   `json:"decision"`
+		Accept       bool     `json:"accept"`
+		Causes       []string `json:"causes"`
+		Authorized   *bool    `json:"authorized"`
+		MaxStaleness int64    `json:"maxStalenessMs"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("decode offline json: %v\n%s", err, out.String())
+	}
+	if res.Mode != "offline" || res.Decision != "accept" || !res.Accept || res.Authorized == nil || !*res.Authorized || res.MaxStaleness != 600000 {
+		t.Fatalf("unexpected offline accept json: %+v", res)
+	}
+
+	// Revoked → reject
+	pathRev, recRev := buildBundle(t, true, time.Now())
+	out.Reset()
+	if code := run([]string{"verify", "--offline", "--bundle", pathRev, "--max-staleness", "10m", "--json", recRev}, &out); code != exitNonPass {
+		t.Fatalf("offline --json revoked exit=%d", code)
+	}
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("decode offline reject json: %v", err)
+	}
+	if res.Decision != "reject" || res.Accept || len(res.Causes) == 0 || res.Causes[0] != "RevokedObservable" {
+		t.Fatalf("unexpected offline reject json: %+v", res)
+	}
+
+	// Stale snapshot → inconclusive
+	pathStale, recStale := buildBundle(t, false, time.Now().Add(-10*time.Second))
+	out.Reset()
+	if code := run([]string{"verify", "--offline", "--bundle", pathStale, "--max-staleness", "1s", "--json", recStale}, &out); code != exitNonPass {
+		t.Fatalf("offline --json stale exit=%d", code)
+	}
+	if err := json.Unmarshal(out.Bytes(), &res); err != nil {
+		t.Fatalf("decode offline stale json: %v", err)
+	}
+	if res.Decision != "inconclusive" || res.Accept || len(res.Causes) == 0 || res.Causes[0] != "RevocationKnowledgeStale" {
+		t.Fatalf("unexpected offline stale json: %+v", res)
+	}
+}
