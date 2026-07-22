@@ -107,3 +107,26 @@ func TestInspectJSONOutput(t *testing.T) {
 		t.Fatalf("unexpected inspect json: %+v", got)
 	}
 }
+
+func TestRevokeJSONAndUsage(t *testing.T) {
+	revoked := false
+	ts := mockServer(t, &revoked)
+	var out bytes.Buffer
+	if code := run([]string{"--api", ts.URL, "revoke"}, &out); code != exitUsage {
+		t.Fatalf("revoke without instance should exit %d, got %d", exitUsage, code)
+	}
+	out.Reset()
+	if code := run([]string{"--api", ts.URL, "revoke", "--json", "inst-xyz"}, &out); code != exitOK {
+		t.Fatalf("revoke --json exit=%d out=%s", code, out.String())
+	}
+	var got struct {
+		Revoked  bool   `json:"revoked"`
+		Instance string `json:"instance"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("decode revoke json: %v", err)
+	}
+	if !got.Revoked || got.Instance != "inst-xyz" {
+		t.Fatalf("unexpected revoke json: %+v", got)
+	}
+}
