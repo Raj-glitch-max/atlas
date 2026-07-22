@@ -198,7 +198,13 @@ func recordGrantsScope(rec, required string) bool {
 // cmdInspect decodes a record's header and claims locally — no server, offline.
 // It does NOT verify the signature; that is what `atlas verify` does.
 func cmdInspect(out io.Writer, _ *client, args []string) int {
-	rec, err := readRecord(args)
+	fs := flag.NewFlagSet("inspect", flag.ContinueOnError)
+	fs.SetOutput(out)
+	asJSON := fs.Bool("json", false, "output structured JSON")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	rec, err := readRecord(fs.Args())
 	if err != nil {
 		fmt.Fprintln(out, "inspect:", err)
 		return exitUsage
@@ -217,6 +223,14 @@ func cmdInspect(out io.Writer, _ *client, args []string) int {
 	if err != nil {
 		fmt.Fprintln(out, "inspect: bad payload:", err)
 		return exitError
+	}
+	if *asJSON {
+		return writeJSON(out, map[string]any{
+			"header":         json.RawMessage(hdr),
+			"claims":         json.RawMessage(payload),
+			"signatureBytes": len(parts[2]),
+			"verified":       false,
+		})
 	}
 	fmt.Fprintln(out, "header")
 	fmt.Fprintln(out, indent(hdr))
