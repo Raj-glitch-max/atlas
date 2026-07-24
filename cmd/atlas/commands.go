@@ -338,11 +338,41 @@ func cmdDelegations(out io.Writer, c *client, args []string) int {
 	return exitOK
 }
 
-func cmdGraph(out io.Writer, c *client, _ []string) int {
+func cmdGraph(out io.Writer, c *client, args []string) int {
+	fs := flag.NewFlagSet("graph", flag.ContinueOnError)
+	fs.SetOutput(out)
+	asJSON := fs.Bool("json", false, "output structured JSON")
+	asDOT := fs.Bool("dot", false, "output Graphviz DOT format")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	if *asJSON && *asDOT {
+		fmt.Fprintln(out, "graph: --json and --dot are mutually exclusive")
+		return exitUsage
+	}
 	g, err := c.graph()
 	if err != nil {
 		fmt.Fprintln(out, "graph failed:", err)
 		return exitError
+	}
+	if *asJSON {
+		return writeJSON(out, g)
+	}
+	if *asDOT {
+		fmt.Fprintln(out, "digraph atlas_delegations {")
+		fmt.Fprintln(out, "  rankdir=LR;")
+		for _, e := range g.Edges {
+			style := "solid"
+			color := "#0ea5e9"
+			if e.Revoked {
+				style = "dashed"
+				color = "#e11d48"
+			}
+			fmt.Fprintf(out, "  %q -> %q [label=%q, style=%s, color=%q];\n",
+				e.From, e.To, strings.Join(e.Scope, ","), style, color)
+		}
+		fmt.Fprintln(out, "}")
+		return exitOK
 	}
 	if len(g.Edges) == 0 {
 		fmt.Fprintln(out, "empty graph")
