@@ -436,16 +436,88 @@ func cmdAudit(out io.Writer, c *client, args []string) int {
 	return exitOK
 }
 
-func cmdDoctor(out io.Writer, c *client, _ []string) int {
+func cmdDoctor(out io.Writer, c *client, args []string) int {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs.SetOutput(out)
+	asJSON := fs.Bool("json", false, "output structured JSON")
+	bundlePath := fs.String("bundle", "", "optional trust bundle path to validate offline")
+	maxStale := fs.Duration("max-staleness", 5*time.Minute, "freshness budget R when validating --bundle")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+
+	report := map[string]any{"api": c.base}
+	ok := true
+
+	if *bundlePath != "" {
+		bReport := map[string]any{"path": *bundlePath}
+		lb, err := loadAndValidateBundle(*bundlePath)
+		if err != nil {
+			ok = false
+			bReport["valid"] = false
+			bReport["error"] = err.Error()
+		} else {
+			age := time.Since(lb.file.Revocation.AsOf)
+			fresh := age <= *maxStale
+			if !fresh {
+				ok = false
+			}
+			bReport["valid"] = true
+			bReport["trustDomain"] = lb.file.TrustDomain
+			bReport["keys"] = len(lb.file.Keys)
+			bReport["revoked"] = len(lb.file.Revocation.Revoked)
+			bReport["snapshotAgeMs"] = age.Milliseconds()
+			bReport["maxStalenessMs"] = maxStale.Milliseconds()
+			bReport["fresh"] = fresh
+		}
+		report["bundle"] = bReport
+	} else {
+		if err := c.health(); err != nil {
+			ok = false
+			report["reachable"] = false
+			report["error"] = err.Error()
+		} else {
+			report["reachable"] = true
+			if v, err := c.version(); err == nil {
+				report["version"] = v
+			}
+		}
+	}
+
+	if *asJSON {
+		report["ok"] = ok
+		if writeJSON(out, report) != exitOK {
+			return exitError
+		}
+		if !ok {
+			return exitError
+		}
+		return exitOK
+	}
+
 	fmt.Fprintf(out, "atlas doctor\n  api: %s\n", c.base)
-	if err := c.health(); err != nil {
-		fmt.Fprintf(out, "  server: UNREACHABLE (%s)\n", err)
+	if *bundlePath != "" {
+		bRep := report["bundle"].(map[string]any)
+		if bRep["valid"] != true {
+			fmt.Fprintf(out, "  bundle: INVALID (%s)\n", bRep["error"])
+			return exitError
+		}
+		fmt.Fprintf(out, "  bundle: valid ✓ (%s, %d key(s), %d revoked)\n",
+			bRep["trustDomain"], bRep["keys"], bRep["revoked"])
+		fmt.Fprintf(out, "  snapshot age: %dms / budget %s (fresh=%v)\n",
+			bRep["snapshotAgeMs"], *maxStale, bRep["fresh"])
+		if !ok {
+			return exitError
+		}
+		return exitOK
+	}
+	if !ok {
+		fmt.Fprintf(out, "  server: UNREACHABLE (%s)\n", report["error"])
 		fmt.Fprintln(out, "\n  → start it with:  go run ./cmd/atlas-server")
 		return exitError
 	}
 	fmt.Fprintln(out, "  server: reachable ✓")
-	v, err := c.version()
-	if err == nil {
+	if v, has := report["version"].(map[string]any); has {
 		fmt.Fprintf(out, "  trust domain: %v\n  algorithm: %v\n  revocation R: %v\n", v["trustDomain"], v["algorithm"], v["revocationR"])
 	}
 	return exitOK

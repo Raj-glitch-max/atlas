@@ -94,75 +94,59 @@ func cmdBundle(out io.Writer, c *client, args []string) int {
 	return exitOK
 }
 
-// verifyOffline runs the real Verification Core against a record using only
-// the bundle — no server, no network. When requireScope is non-empty it also
-// applies the authorization gate (valid AND grants the action).
-func verifyOffline(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string) int {
-	return verifyOfflineWithOptions(out, bundlePath, rec, maxStaleness, requireScope, false, false)
+type loadedBundle struct {
+	file     bundleFile
+	trust    *truststore.Store
+	provider *revstatus.SignedSetProvider
 }
 
-func verifyOfflineWithOptions(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string, asJSON, quiet bool) int {
+// loadAndValidateBundle reads a trust bundle file, parses its PKIX ECDSA keys,
+// and re-verifies the revocation snapshot signature on ingest.
+func loadAndValidateBundle(bundlePath string) (*loadedBundle, error) {
 	raw, err := record.ReadBundleFile(bundlePath)
 	if err != nil {
-		fmt.Fprintln(out, "offline verify: read bundle:", err)
-		return exitError
+		return nil, fmt.Errorf("read bundle: %w", err)
 	}
 	var b bundleFile
 	if err := json.Unmarshal(raw, &b); err != nil {
-		fmt.Fprintln(out, "offline verify: bad bundle JSON:", err)
-		return exitError
+		return nil, fmt.Errorf("bad bundle JSON: %w", err)
 	}
 	if b.Version != 1 {
-		fmt.Fprintf(out, "offline verify: unsupported bundle version %d\n", b.Version)
-		return exitError
+		return nil, fmt.Errorf("unsupported bundle version %d", b.Version)
 	}
-
-	// 1. Trust material from the bundled public keys.
 	td, err := spiffeid.TrustDomainFromString(b.TrustDomain)
 	if err != nil {
-		fmt.Fprintln(out, "offline verify: bundle trust domain:", err)
-		return exitError
+		return nil, fmt.Errorf("bundle trust domain: %w", err)
 	}
 	keys := map[string]*ecdsa.PublicKey{}
 	for kid, b64 := range b.Keys {
 		der, err := base64.StdEncoding.DecodeString(b64)
 		if err != nil {
-			fmt.Fprintf(out, "offline verify: key %s: %v\n", kid, err)
-			return exitError
+			return nil, fmt.Errorf("key %s: %w", kid, err)
 		}
 		pub, err := x509.ParsePKIXPublicKey(der)
 		if err != nil {
-			fmt.Fprintf(out, "offline verify: key %s: %v\n", kid, err)
-			return exitError
+			return nil, fmt.Errorf("key %s: %w", kid, err)
 		}
 		ek, ok := pub.(*ecdsa.PublicKey)
 		if !ok {
-			fmt.Fprintf(out, "offline verify: key %s is not ECDSA\n", kid)
-			return exitError
+			return nil, fmt.Errorf("key %s is not ECDSA", kid)
 		}
 		keys[kid] = ek
 	}
 	tm, err := record.NewTrustMaterial(td, keys)
 	if err != nil {
-		fmt.Fprintln(out, "offline verify: trust material:", err)
-		return exitError
+		return nil, fmt.Errorf("trust material: %w", err)
 	}
 	trust := truststore.New()
 	if err := trust.Provision(tm, time.Now()); err != nil {
-		fmt.Fprintln(out, "offline verify: provision:", err)
-		return exitError
+		return nil, fmt.Errorf("provision: %w", err)
 	}
-
-	// 2. Revocation snapshot — signature re-verified on Ingest, so a tampered
-	//    bundle is refused here, not silently trusted. Any bundled key may be
-	//    the snapshot signer (key rotation), so each is tried; refusal only if
-	//    none verifies.
 	revoked := make([]record.InstanceID, 0, len(b.Revocation.Revoked))
 	for _, s := range b.Revocation.Revoked {
 		id, err := record.InstanceIDFromString(s)
 		if err != nil {
-			fmt.Fprintln(out, "offline verify: bundle revoked entry:", err)
-			return exitError
+			return nil, fmt.Errorf("bundle revoked entry: %w", err)
 		}
 		revoked = append(revoked, id)
 	}
@@ -182,12 +166,28 @@ func verifyOfflineWithOptions(out io.Writer, bundlePath, rec string, maxStalenes
 		}
 	}
 	if provider == nil {
-		fmt.Fprintln(out, "offline verify: REFUSING bundle —", ingestErr)
+		return nil, fmt.Errorf("REFUSING bundle — %w", ingestErr)
+	}
+	return &loadedBundle{file: b, trust: trust, provider: provider}, nil
+}
+
+// verifyOffline runs the real Verification Core against a record using only
+// the bundle — no server, no network. When requireScope is non-empty it also
+// applies the authorization gate (valid AND grants the action).
+func verifyOffline(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string) int {
+	return verifyOfflineWithOptions(out, bundlePath, rec, maxStaleness, requireScope, false, false)
+}
+
+func verifyOfflineWithOptions(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string, asJSON, quiet bool) int {
+	lb, err := loadAndValidateBundle(bundlePath)
+	if err != nil {
+		fmt.Fprintln(out, "offline verify:", err)
 		return exitError
 	}
+	b, trust, provider := lb.file, lb.trust, lb.provider
 
-	// 3. The real Verification Core, composed locally. --max-staleness is the
-	//    relying party's own freshness policy (R).
+	// The real Verification Core, composed locally. --max-staleness is the
+	// relying party's own freshness policy (R).
 	policy, err := verify.NewPolicy(maxStaleness, 30*time.Second, false)
 	if err != nil {
 		fmt.Fprintln(out, "offline verify: policy:", err)
