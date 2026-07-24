@@ -247,3 +247,18 @@ func TestGraphJSONAndDOT(t *testing.T) {
 		t.Fatalf("unexpected DOT output:\n%s", dot)
 	}
 }
+
+func TestAuditJSONAndTypeFilter(t *testing.T) {
+	ts := richMockServer(t)
+	var out bytes.Buffer
+	if code := run([]string{"--api", ts.URL, "audit", "--json", "--type", "revoke"}, &out); code != exitOK {
+		t.Fatalf("audit --json exit=%d out=%s", code, out.String())
+	}
+	var got auditResp
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("decode audit json: %v", err)
+	}
+	if len(got.Events) != 1 || got.Events[0].Type != "revoke" || got.Events[0].Instance != "inst-2" {
+		t.Fatalf("expected 1 revoke event, got %+v", got.Events)
+	}
+}
