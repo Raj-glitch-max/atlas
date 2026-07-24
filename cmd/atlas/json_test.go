@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -214,5 +215,35 @@ func TestDelegationsJSONAndFilters(t *testing.T) {
 	}
 	if len(got.Delegations) != 1 || got.Delegations[0].Instance != "inst-2" {
 		t.Fatalf("expected only inst-2, got %+v", got.Delegations)
+	}
+}
+
+func TestGraphJSONAndDOT(t *testing.T) {
+	ts := richMockServer(t)
+	var out bytes.Buffer
+
+	if code := run([]string{"--api", ts.URL, "graph", "--json", "--dot"}, &out); code != exitUsage {
+		t.Fatalf("--json --dot should exit %d, got %d", exitUsage, code)
+	}
+
+	out.Reset()
+	if code := run([]string{"--api", ts.URL, "graph", "--json"}, &out); code != exitOK {
+		t.Fatalf("graph --json exit=%d out=%s", code, out.String())
+	}
+	var g graphResp
+	if err := json.Unmarshal(out.Bytes(), &g); err != nil {
+		t.Fatalf("decode graph json: %v", err)
+	}
+	if len(g.Edges) != 2 || len(g.Nodes) != 2 {
+		t.Fatalf("unexpected graph json: %+v", g)
+	}
+
+	out.Reset()
+	if code := run([]string{"--api", ts.URL, "graph", "--dot"}, &out); code != exitOK {
+		t.Fatalf("graph --dot exit=%d out=%s", code, out.String())
+	}
+	dot := out.String()
+	if !strings.Contains(dot, "digraph atlas_delegations") || !strings.Contains(dot, "style=dashed") || !strings.Contains(dot, "read:orders") {
+		t.Fatalf("unexpected DOT output:\n%s", dot)
 	}
 }
