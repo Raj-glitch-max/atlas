@@ -393,6 +393,8 @@ func cmdAudit(out io.Writer, c *client, args []string) int {
 	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
 	fs.SetOutput(out)
 	limit := fs.Int("limit", 50, "max events")
+	eventType := fs.String("type", "", "filter by event type (issue | issue.refused | verify | revoke)")
+	asJSON := fs.Bool("json", false, "output structured JSON")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -401,8 +403,25 @@ func cmdAudit(out io.Writer, c *client, args []string) int {
 		fmt.Fprintln(out, "audit failed:", err)
 		return exitError
 	}
+	events := a.Events
+	if *eventType != "" {
+		filtered := events[:0]
+		for _, e := range events {
+			if e.Type == *eventType {
+				filtered = append(filtered, e)
+			}
+		}
+		events = filtered
+	}
+	if *asJSON {
+		return writeJSON(out, map[string]any{"events": events})
+	}
+	if len(events) == 0 {
+		fmt.Fprintln(out, "no matching audit events")
+		return exitOK
+	}
 	tw := tabwriter.NewWriter(out, 0, 2, 2, ' ', 0)
-	for _, e := range a.Events {
+	for _, e := range events {
 		detail := e.Decision
 		if detail == "" {
 			detail = e.Detail
