@@ -4,8 +4,59 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 )
+
+func richMockServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
+	})
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"ready": true, "snapshotAgeSecond": 0.2, "revocationR": "2s"})
+	})
+	mux.HandleFunc("/version", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"version": "0.1.0-test", "trustDomain": "domain-a.test", "algorithm": "ES256 (P-256)", "revocationR": "2s"})
+	})
+	mux.HandleFunc("/delegations", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"delegations": []map[string]any{
+				{"instance": "inst-1", "principal": "spiffe://domain-a.test/api", "delegate": "spiffe://domain-b.test/worker-1", "scope": []string{"read:orders"}, "revoked": false},
+				{"instance": "inst-2", "principal": "spiffe://domain-a.test/billing", "delegate": "spiffe://domain-b.test/worker-2", "scope": []string{"write:audit"}, "revoked": true},
+			},
+		})
+	})
+	mux.HandleFunc("/graph", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"nodes": []map[string]string{{"id": "spiffe://domain-a.test/api"}, {"id": "spiffe://domain-b.test/worker-1"}},
+			"edges": []map[string]any{
+				{"from": "spiffe://domain-a.test/api", "to": "spiffe://domain-b.test/worker-1", "instance": "inst-1", "scope": []string{"read:orders"}, "revoked": false},
+				{"from": "spiffe://domain-a.test/billing", "to": "spiffe://domain-b.test/worker-2", "instance": "inst-2", "scope": []string{"write:audit"}, "revoked": true},
+			},
+		})
+	})
+	mux.HandleFunc("/audit", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"events": []map[string]any{
+				{"time": "2026-08-01T10:00:00Z", "type": "issue", "principal": "spiffe://domain-a.test/api", "delegate": "spiffe://domain-b.test/worker-1", "instance": "inst-1"},
+				{"time": "2026-08-01T10:01:00Z", "type": "verify", "decision": "accept"},
+				{"time": "2026-08-01T10:02:00Z", "type": "revoke", "instance": "inst-2"},
+			},
+		})
+	})
+	mux.HandleFunc("/stats", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"issued": 2, "revoked": 1, "verified": 4, "accept": 3, "reject": 1, "inconclusive": 0,
+			"delegations": 2, "snapshotAgeSecond": 0.15, "trustDomain": "domain-a.test", "revocationR": "2s",
+		})
+	})
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+	return ts
+}
 
 func sampleJWS(scopes ...string) string {
 	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"authority-key-1","typ":"atlas-record+jws"}`))
@@ -128,5 +179,40 @@ func TestRevokeJSONAndUsage(t *testing.T) {
 	}
 	if !got.Revoked || got.Instance != "inst-xyz" {
 		t.Fatalf("unexpected revoke json: %+v", got)
+	}
+}
+
+func TestDelegationsJSONAndFilters(t *testing.T) {
+	ts := richMockServer(t)
+	var out bytes.Buffer
+
+	// Mutually exclusive flags → usage exit
+	if code := run([]string{"--api", ts.URL, "delegations", "--active", "--revoked"}, &out); code != exitUsage {
+		t.Fatalf("--active --revoked should exit %d, got %d", exitUsage, code)
+	}
+
+	out.Reset()
+	if code := run([]string{"--api", ts.URL, "delegations", "--json", "--active", "--principal", "api"}, &out); code != exitOK {
+		t.Fatalf("delegations --json exit=%d out=%s", code, out.String())
+	}
+	var got struct {
+		Delegations []delegation `json:"delegations"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("decode delegations json: %v", err)
+	}
+	if len(got.Delegations) != 1 || got.Delegations[0].Instance != "inst-1" {
+		t.Fatalf("expected only inst-1, got %+v", got.Delegations)
+	}
+
+	out.Reset()
+	if code := run([]string{"--api", ts.URL, "delegations", "--json", "--revoked", "--delegate", "worker-2"}, &out); code != exitOK {
+		t.Fatalf("delegations --revoked --json exit=%d", code)
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("decode revoked delegations json: %v", err)
+	}
+	if len(got.Delegations) != 1 || got.Delegations[0].Instance != "inst-2" {
+		t.Fatalf("expected only inst-2, got %+v", got.Delegations)
 	}
 }
