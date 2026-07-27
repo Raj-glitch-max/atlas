@@ -120,6 +120,14 @@ type auditResp struct {
 }
 
 func (c *client) health() error { return c.do(http.MethodGet, "/health", nil, nil) }
+func (c *client) ready() (map[string]any, error) {
+	var m map[string]any
+	return m, c.do(http.MethodGet, "/readyz", nil, &m)
+}
+func (c *client) stats() (map[string]any, error) {
+	var m map[string]any
+	return m, c.do(http.MethodGet, "/stats", nil, &m)
+}
 func (c *client) version() (map[string]any, error) {
 	var m map[string]any
 	return m, c.do(http.MethodGet, "/version", nil, &m)

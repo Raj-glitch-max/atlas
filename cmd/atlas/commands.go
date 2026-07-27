@@ -545,6 +545,33 @@ func cmdVersion(out io.Writer, c *client, args []string) int {
 	return exitOK
 }
 
+func cmdStats(out io.Writer, c *client, args []string) int {
+	fs := flag.NewFlagSet("stats", flag.ContinueOnError)
+	fs.SetOutput(out)
+	asJSON := fs.Bool("json", false, "output structured JSON")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	s, err := c.stats()
+	if err != nil {
+		fmt.Fprintln(out, "stats failed:", err)
+		return exitError
+	}
+	if *asJSON {
+		return writeJSON(out, s)
+	}
+	tw := tabwriter.NewWriter(out, 0, 2, 2, ' ', 0)
+	fmt.Fprintf(tw, "trust domain\t%v\n", s["trustDomain"])
+	fmt.Fprintf(tw, "delegations\t%v\n", s["delegations"])
+	fmt.Fprintf(tw, "issued\t%v\n", s["issued"])
+	fmt.Fprintf(tw, "verified\t%v (accept=%v reject=%v inconclusive=%v)\n",
+		s["verified"], s["accept"], s["reject"], s["inconclusive"])
+	fmt.Fprintf(tw, "revoked\t%v\n", s["revoked"])
+	fmt.Fprintf(tw, "snapshot age\t%vs (R=%v)\n", s["snapshotAgeSecond"], s["revocationR"])
+	tw.Flush()
+	return exitOK
+}
+
 // ---- helpers ----
 
 func splitScope(s string) []string {

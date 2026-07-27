@@ -52,6 +52,8 @@ func run(args []string, out io.Writer) int {
 		return cmdGraph(out, c, cmdArgs)
 	case "audit":
 		return cmdAudit(out, c, cmdArgs)
+	case "stats":
+		return cmdStats(out, c, cmdArgs)
 	case "doctor":
 		return cmdDoctor(out, c, cmdArgs)
 	case "version":
