@@ -337,3 +337,26 @@ func TestVersionAndBundleJSON(t *testing.T) {
 		t.Fatalf("unexpected bundle json: %v", bRes)
 	}
 }
+
+func TestStatsTableAndJSON(t *testing.T) {
+	ts := richMockServer(t)
+	var out bytes.Buffer
+	if code := run([]string{"--api", ts.URL, "stats"}, &out); code != exitOK {
+		t.Fatalf("stats exit=%d out=%s", code, out.String())
+	}
+	if !strings.Contains(out.String(), "domain-a.test") || !strings.Contains(out.String(), "accept=3") {
+		t.Fatalf("unexpected stats table:\n%s", out.String())
+	}
+
+	out.Reset()
+	if code := run([]string{"--api", ts.URL, "stats", "--json"}, &out); code != exitOK {
+		t.Fatalf("stats --json exit=%d out=%s", code, out.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("decode stats json: %v", err)
+	}
+	if got["issued"] != float64(2) || got["revoked"] != float64(1) {
+		t.Fatalf("unexpected stats json: %v", got)
+	}
+}
