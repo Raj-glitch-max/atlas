@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func richMockServer(t *testing.T) *httptest.Server {
@@ -260,5 +261,42 @@ func TestAuditJSONAndTypeFilter(t *testing.T) {
 	}
 	if len(got.Events) != 1 || got.Events[0].Type != "revoke" || got.Events[0].Instance != "inst-2" {
 		t.Fatalf("expected 1 revoke event, got %+v", got.Events)
+	}
+}
+
+func TestDoctorJSONAndBundleValidation(t *testing.T) {
+	ts := richMockServer(t)
+	var out bytes.Buffer
+	if code := run([]string{"--api", ts.URL, "doctor", "--json"}, &out); code != exitOK {
+		t.Fatalf("doctor --json exit=%d out=%s", code, out.String())
+	}
+	var online map[string]any
+	if err := json.Unmarshal(out.Bytes(), &online); err != nil {
+		t.Fatalf("decode doctor json: %v", err)
+	}
+	if online["ok"] != true || online["reachable"] != true {
+		t.Fatalf("unexpected doctor online json: %v", online)
+	}
+
+	// Valid fresh bundle
+	path, _ := buildBundle(t, false, time.Now())
+	out.Reset()
+	if code := run([]string{"doctor", "--json", "--bundle", path, "--max-staleness", "5m"}, &out); code != exitOK {
+		t.Fatalf("doctor --bundle valid exit=%d out=%s", code, out.String())
+	}
+	var bRes map[string]any
+	if err := json.Unmarshal(out.Bytes(), &bRes); err != nil {
+		t.Fatalf("decode doctor bundle json: %v", err)
+	}
+	bMap := bRes["bundle"].(map[string]any)
+	if bRes["ok"] != true || bMap["valid"] != true || bMap["fresh"] != true {
+		t.Fatalf("expected valid fresh bundle, got %v", bRes)
+	}
+
+	// Stale bundle exits non-zero
+	stalePath, _ := buildBundle(t, false, time.Now().Add(-30*time.Second))
+	out.Reset()
+	if code := run([]string{"doctor", "--json", "--bundle", stalePath, "--max-staleness", "1s"}, &out); code != exitError {
+		t.Fatalf("doctor --bundle stale expected exit %d, got %d", exitError, code)
 	}
 }
