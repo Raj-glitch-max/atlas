@@ -523,9 +523,23 @@ func cmdDoctor(out io.Writer, c *client, args []string) int {
 	return exitOK
 }
 
-func cmdVersion(out io.Writer, c *client, _ []string) int {
+func cmdVersion(out io.Writer, c *client, args []string) int {
+	fs := flag.NewFlagSet("version", flag.ContinueOnError)
+	fs.SetOutput(out)
+	asJSON := fs.Bool("json", false, "output structured JSON")
+	if err := fs.Parse(args); err != nil {
+		return exitUsage
+	}
+	v, err := c.version()
+	if *asJSON {
+		payload := map[string]any{"clientVersion": cliVersion}
+		if err == nil {
+			payload["server"] = v
+		}
+		return writeJSON(out, payload)
+	}
 	fmt.Fprintf(out, "atlas %s\n", cliVersion)
-	if v, err := c.version(); err == nil {
+	if err == nil {
 		fmt.Fprintf(out, "server %v (%v)\n", v["version"], v["trustDomain"])
 	}
 	return exitOK

@@ -69,6 +69,7 @@ func cmdBundle(out io.Writer, c *client, args []string) int {
 	fs := flag.NewFlagSet("bundle", flag.ContinueOnError)
 	fs.SetOutput(out)
 	output := fs.String("o", "trust-bundle.json", "output file")
+	asJSON := fs.Bool("json", false, "output structured JSON")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
@@ -86,6 +87,15 @@ func cmdBundle(out io.Writer, c *client, args []string) int {
 	}
 	var b bundleFile
 	_ = json.Unmarshal(raw, &b)
+	if *asJSON {
+		return writeJSON(out, map[string]any{
+			"path":        *output,
+			"trustDomain": b.TrustDomain,
+			"keys":        len(b.Keys),
+			"revoked":     len(b.Revocation.Revoked),
+			"asOf":        b.Revocation.AsOf,
+		})
+	}
 	fmt.Fprintf(out, "wrote %s\n", *output)
 	fmt.Fprintf(out, "  trust domain   %s\n", b.TrustDomain)
 	fmt.Fprintf(out, "  keys           %d\n", len(b.Keys))
