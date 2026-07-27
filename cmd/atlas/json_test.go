@@ -360,3 +360,22 @@ func TestStatsTableAndJSON(t *testing.T) {
 		t.Fatalf("unexpected stats json: %v", got)
 	}
 }
+
+func TestSessionHeaderPropagation(t *testing.T) {
+	var seenSession, seenAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenSession = r.Header.Get("X-Atlas-Session")
+		seenAuth = r.Header.Get("Authorization")
+		json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
+	}))
+	defer srv.Close()
+
+	var out bytes.Buffer
+	code := run([]string{"--api", srv.URL, "--api-key", "k1", "--session", "0123456789abcdef0123456789abcdef", "doctor"}, &out)
+	if code != exitOK {
+		t.Fatalf("doctor exit=%d out=%s", code, out.String())
+	}
+	if seenSession != "0123456789abcdef0123456789abcdef" || seenAuth != "Bearer k1" {
+		t.Fatalf("headers not forwarded: session=%q auth=%q", seenSession, seenAuth)
+	}
+}
