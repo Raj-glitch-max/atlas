@@ -24,6 +24,7 @@ func run(args []string, out io.Writer) int {
 	fs.SetOutput(out)
 	api := fs.String("api", envOr("ATLAS_API", "http://127.0.0.1:8087"), "Atlas Server base URL")
 	apiKey := fs.String("api-key", envOr("ATLAS_API_KEY", ""), "bearer token for mutating commands (or $ATLAS_API_KEY)")
+	session := fs.String("session", envOr("ATLAS_SESSION", ""), "optional isolated sandbox session id (32 hex chars, or $ATLAS_SESSION)")
 	fs.Usage = func() { usage(out) }
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
@@ -33,7 +34,7 @@ func run(args []string, out io.Writer) int {
 		usage(out)
 		return exitUsage
 	}
-	c := newClient(*api, *apiKey)
+	c := newClient(*api, *apiKey).withSession(*session)
 	cmd, cmdArgs := rest[0], rest[1:]
 	switch cmd {
 	case "delegate", "issue": // delegate is the canonical verb; issue is the alias

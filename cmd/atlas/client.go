@@ -14,13 +14,19 @@ import (
 // is a thin client over the product API, so `atlas` and agents (and the UI)
 // share one trust state.
 type client struct {
-	base   string
-	apiKey string
-	http   *http.Client
+	base    string
+	apiKey  string
+	session string
+	http    *http.Client
 }
 
 func newClient(base, apiKey string) *client {
 	return &client{base: base, apiKey: apiKey, http: &http.Client{Timeout: 8 * time.Second}}
+}
+
+func (c *client) withSession(session string) *client {
+	c.session = session
+	return c
 }
 
 func (c *client) do(method, path string, body, out any) error {
@@ -36,6 +42,9 @@ func (c *client) do(method, path string, body, out any) error {
 	req.Header.Set("Content-Type", "application/json")
 	if c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+	if c.session != "" {
+		req.Header.Set("X-Atlas-Session", c.session)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
