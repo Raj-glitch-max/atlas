@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +54,14 @@ func richMockServer(t *testing.T) *httptest.Server {
 		json.NewEncoder(w).Encode(map[string]any{
 			"issued": 2, "revoked": 1, "verified": 4, "accept": 3, "reject": 1, "inconclusive": 0,
 			"delegations": 2, "snapshotAgeSecond": 0.15, "trustDomain": "domain-a.test", "revocationR": "2s",
+		})
+	})
+	mux.HandleFunc("/bundle", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"version": 1, "trustDomain": "domain-a.test",
+			"keys":       map[string]string{"authority-key-1": "AAAA"},
+			"revocation": map[string]any{"listId": "atlas-revlist:domain-a.test", "asOf": "2026-08-01T10:00:00Z", "revoked": []string{"inst-2"}, "sig": "AAAA"},
+			"exportedAt": "2026-08-01T10:00:00Z",
 		})
 	})
 	ts := httptest.NewServer(mux)
@@ -298,5 +307,33 @@ func TestDoctorJSONAndBundleValidation(t *testing.T) {
 	out.Reset()
 	if code := run([]string{"doctor", "--json", "--bundle", stalePath, "--max-staleness", "1s"}, &out); code != exitError {
 		t.Fatalf("doctor --bundle stale expected exit %d, got %d", exitError, code)
+	}
+}
+
+func TestVersionAndBundleJSON(t *testing.T) {
+	ts := richMockServer(t)
+	var out bytes.Buffer
+	if code := run([]string{"--api", ts.URL, "version", "--json"}, &out); code != exitOK {
+		t.Fatalf("version --json exit=%d out=%s", code, out.String())
+	}
+	var vRes map[string]any
+	if err := json.Unmarshal(out.Bytes(), &vRes); err != nil {
+		t.Fatalf("decode version json: %v", err)
+	}
+	if vRes["clientVersion"] == "" || vRes["server"] == nil {
+		t.Fatalf("unexpected version json: %v", vRes)
+	}
+
+	outPath := filepath.Join(t.TempDir(), "bundle.json")
+	out.Reset()
+	if code := run([]string{"--api", ts.URL, "bundle", "--json", "-o", outPath}, &out); code != exitOK {
+		t.Fatalf("bundle --json exit=%d out=%s", code, out.String())
+	}
+	var bRes map[string]any
+	if err := json.Unmarshal(out.Bytes(), &bRes); err != nil {
+		t.Fatalf("decode bundle json: %v", err)
+	}
+	if bRes["trustDomain"] != "domain-a.test" || bRes["revoked"] != float64(1) {
+		t.Fatalf("unexpected bundle json: %v", bRes)
 	}
 }
