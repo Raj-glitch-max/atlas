@@ -59,6 +59,8 @@ func run(args []string, out io.Writer) int {
 		return cmdDoctor(out, c, cmdArgs)
 	case "version":
 		return cmdVersion(out, c, cmdArgs)
+	case "completion":
+		return cmdCompletion(out, c, cmdArgs)
 	case "help", "-h", "--help":
 		usage(out)
 		return exitOK
