@@ -5,7 +5,7 @@
 //
 //	atlas [--api URL] <command> [args]
 //
-// Commands: issue · verify · revoke · delegations · graph · audit · doctor · version
+// Commands: delegate · verify · bundle · inspect · revoke · delegations · graph · audit · stats · doctor · completion · version
 package main
 
 import (
@@ -75,26 +75,30 @@ func usage(out io.Writer) {
 	fmt.Fprint(out, `atlas — let your agents delegate work safely
 
 usage:
-  atlas [--api URL] <command> [args]
+  atlas [--api URL] [--api-key KEY] [--session ID] <command> [args]
 
 commands:
-  delegate  --principal ID --delegate ID --scope a,b [--ttl 3600] [-q]
-            grant a scoped, expiring, revocable capability (alias: issue)
-  verify    <record | ->            verify a capability (exit 3 if not accepted)
-            --offline --bundle F [--max-staleness 5m]   verify with NO server, from a trust bundle
-            --require-scope ACTION                      authz gate: pass only if valid AND grants ACTION
-  bundle    [-o trust-bundle.json]  export the trust bundle for offline verification
-  inspect   <record | ->            decode a capability's claims locally (not verified)
-  revoke    <instance>              revoke a capability by instance id
-  delegations                       list issued capabilities
-  graph                             show the delegation graph
-  audit     [--limit N]             recent delegate/verify/revoke events
-  doctor                            check server reachability + config
-  version                           client and server version
+  delegate    --principal ID --delegate ID --scope a,b [--ttl 3600] [-q] [--json]
+              grant a scoped, expiring, revocable capability (alias: issue)
+  verify      <record | -> [--json] [-q]       verify a capability (exit 3 if not accepted)
+              --offline --bundle F [--max-staleness 5m]   verify with NO server, from a trust bundle
+              --require-scope ACTION                      authz gate: pass only if valid AND grants ACTION
+  bundle      [-o trust-bundle.json] [--json]  export the trust bundle for offline verification
+  inspect     <record | -> [--json]            decode a capability's claims locally (not verified)
+  revoke      [--json] <instance>              revoke a capability by instance id
+  delegations [--active|--revoked] [--principal S] [--delegate S] [--json]
+              list issued capabilities (alias: ls)
+  graph       [--json | --dot]                 show the delegation graph
+  audit       [--limit N] [--type T] [--json]  recent delegate/verify/revoke events
+  stats       [--json]                         show server counters and snapshot age
+  doctor      [--bundle F] [--json]            check server reachability or offline bundle health
+  completion  <bash|zsh|fish|powershell>       generate shell completion script
+  version     [--json]                         client and server version
 
 env:
   ATLAS_API       server base URL (default http://127.0.0.1:8087)
   ATLAS_API_KEY   bearer token for mutating commands
+  ATLAS_SESSION   isolated sandbox session id (32 hex chars)
 
 the loop:
   atlas delegate --principal spiffe://a.test/api --delegate spiffe://b.test/agent \
