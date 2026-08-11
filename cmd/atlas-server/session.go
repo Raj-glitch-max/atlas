@@ -31,7 +31,7 @@ type Session struct {
 	created  time.Time
 	lastSeen time.Time
 
-	store    *Store
+	store    DelegationStore
 	provider *revstatus.SignedSetProvider
 
 	mu       sync.RWMutex

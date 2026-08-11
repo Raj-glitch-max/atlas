@@ -94,6 +94,27 @@ type persistedState struct {
 
 const storeSchemaVersion = 1
 
+// DelegationStore defines the persistence seam for delegation metadata, audit
+// events, counters, and latency histograms so a durable database backend can
+// replace the JSON snapshot store without touching handlers or engine wiring.
+type DelegationStore interface {
+	Load() error
+	Flush() error
+	AddDelegation(d *Delegation)
+	MarkRevoked(instance string)
+	RecordVerdict(decision string)
+	Audit(e AuditEvent)
+	RevokedInstances() []string
+	Delegations() []*Delegation
+	AuditLog(limit int) []AuditEvent
+	Snapshot() Metrics
+	ObserveLatency(seconds float64)
+	LatencySnapshot() HistogramSnapshot
+	Graph() GraphDTO
+}
+
+var _ DelegationStore = (*Store)(nil)
+
 // Store is the persistence layer: an in-memory index with an optional durable
 // backing file. It is deliberately a concrete type with a small surface so a
 // real database could replace it without touching the engine or handlers.
