@@ -135,3 +135,19 @@ func TestUsageAndUnknown(t *testing.T) {
 		t.Fatalf("unknown command should be usage exit, got %d", code)
 	}
 }
+
+func TestInspectRejectsNonObjectJSONSegments(t *testing.T) {
+	arr := base64.RawURLEncoding.EncodeToString([]byte(`["not","an","object"]`))
+	obj := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256"}`))
+	var out bytes.Buffer
+	if code := run([]string{"inspect", arr + "." + obj + ".sig"}, &out); code != exitError {
+		t.Fatalf("array header should fail inspect, got %d", code)
+	}
+	out.Reset()
+	if code := run([]string{"inspect", obj + "." + arr + ".sig"}, &out); code != exitError {
+		t.Fatalf("array claims should fail inspect, got %d", code)
+	}
+	if recordGrantsScope("not-a-jws", "read:orders") {
+		t.Fatal("malformed record should not grant scope")
+	}
+}
