@@ -245,8 +245,9 @@ func b64urlJSON(seg string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !json.Valid(raw) {
-		return nil, fmt.Errorf("segment is not JSON")
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
+		return nil, fmt.Errorf("segment is not a JSON object")
 	}
 	return raw, nil
 }

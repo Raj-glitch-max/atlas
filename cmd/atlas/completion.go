@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"strings"
 )
 
 var cliCommands = []string{
@@ -33,16 +34,16 @@ func cmdCompletion(out io.Writer, _ *client, args []string) int {
 }
 
 func bashCompletion() string {
-	return `_atlas_completions() {
+	return fmt.Sprintf(`_atlas_completions() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
-  local cmds="delegate issue verify bundle inspect revoke delegations graph audit stats doctor version completion help"
+  local cmds="%s"
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "$cmds" -- "$cur") )
     return 0
   fi
 }
 complete -F _atlas_completions atlas
-`
+`, strings.Join(cliCommands, " "))
 }
 
 func zshCompletion() string {
@@ -71,18 +72,22 @@ _atlas "$@"
 }
 
 func fishCompletion() string {
-	return `complete -c atlas -f
-complete -c atlas -n "__fish_use_subcommand" -a "delegate issue verify bundle inspect revoke delegations graph audit stats doctor version completion help"
-`
+	return fmt.Sprintf(`complete -c atlas -f
+complete -c atlas -n "__fish_use_subcommand" -a "%s"
+`, strings.Join(cliCommands, " "))
 }
 
 func powershellCompletion() string {
-	return `Register-ArgumentCompleter -Native -CommandName atlas -ScriptBlock {
+	quoted := make([]string, len(cliCommands))
+	for i, c := range cliCommands {
+		quoted[i] = "'" + c + "'"
+	}
+	return fmt.Sprintf(`Register-ArgumentCompleter -Native -CommandName atlas -ScriptBlock {
   param($wordToComplete, $commandAst, $cursorPosition)
-  $cmds = @('delegate','issue','verify','bundle','inspect','revoke','delegations','graph','audit','stats','doctor','version','completion','help')
+  $cmds = @(%s)
   $cmds | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
     [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
   }
 }
-`
+`, strings.Join(quoted, ","))
 }
