@@ -170,3 +170,34 @@ func TestStoreFlushWritesBackupFile(t *testing.T) {
 		t.Fatalf(".bak should contain previous snapshot only, got:\n%s", bakRaw)
 	}
 }
+
+func TestStoreRestoreFromBackup(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s := NewStore(path)
+	s.AddDelegation(&Delegation{Instance: "inst-1", Principal: "spiffe://a/p", Delegate: "spiffe://b/d", Scope: []string{"read:orders"}})
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	s.AddDelegation(&Delegation{Instance: "inst-2", Principal: "spiffe://a/p", Delegate: "spiffe://b/d", Scope: []string{"write:audit"}})
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Corrupt primary file
+	if err := os.WriteFile(path, []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	restored := NewStore(path)
+	if err := restored.Load(); err == nil {
+		t.Fatal("expected primary Load to fail on corrupt JSON")
+	}
+	if err := restored.RestoreFromBackup(); err != nil {
+		t.Fatalf("RestoreFromBackup: %v", err)
+	}
+	if _, ok := restored.GetDelegation("inst-1"); !ok {
+		t.Fatal("expected inst-1 recovered from .bak")
+	}
+	if err := NewStore("").RestoreFromBackup(); err == nil {
+		t.Fatal("expected error restoring in-memory store")
+	}
+}
