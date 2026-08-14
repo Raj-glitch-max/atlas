@@ -30,6 +30,7 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("/graph", a.only(http.MethodGet, a.handleGraph))
 	mux.HandleFunc("/stats", a.only(http.MethodGet, a.handleStats))
 	mux.HandleFunc("/bundle", a.only(http.MethodGet, a.handleBundle))
+	mux.HandleFunc("/backup", a.only(http.MethodGet, a.requireAuth(a.handleBackup)))
 	mux.HandleFunc("/metrics", a.only(http.MethodGet, a.handleMetrics))
 	mux.HandleFunc("/activity", a.only(http.MethodGet, a.handleActivity))
 	mux.HandleFunc("/session", a.only(http.MethodPost, a.limit(a.handleSession)))
@@ -286,6 +287,12 @@ func (a *App) handleStats(w http.ResponseWriter, r *http.Request) {
 // latest signed revocation snapshot) for offline verification.
 func (a *App) handleBundle(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, a.Bundle(a.sessionFor(r)))
+}
+
+// handleBackup exports the session's schema-versioned state snapshot for
+// operator backups (guarded by bearer auth when -api-key is configured).
+func (a *App) handleBackup(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, a.sessionFor(r).store.ExportSnapshot())
 }
 
 // handleSession mints a fresh isolated session id. A browser client calls this
