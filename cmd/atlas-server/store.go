@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -170,11 +171,16 @@ func (s *Store) Load() error {
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return err
 	}
+	if st.Version != storeSchemaVersion {
+		return fmt.Errorf("unsupported store schema version %d (want %d)", st.Version, storeSchemaVersion)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.byInst = map[string]*Delegation{}
 	for _, d := range st.Delegations {
-		s.byInst[d.Instance] = d
+		if d != nil {
+			s.byInst[d.Instance] = d
+		}
 	}
 	s.order = st.Order
 	s.audit = st.Audit
