@@ -106,6 +106,7 @@ type DelegationStore interface {
 	Audit(e AuditEvent)
 	RevokedInstances() []string
 	Delegations() []*Delegation
+	GetDelegation(instance string) (*Delegation, bool)
 	AuditLog(limit int) []AuditEvent
 	Snapshot() Metrics
 	ObserveLatency(seconds float64)
@@ -299,6 +300,19 @@ func (s *Store) Delegations() []*Delegation {
 		out = append(out, &cp)
 	}
 	return out
+}
+
+// GetDelegation returns a deep copy of the delegation with the given instance id.
+func (s *Store) GetDelegation(instance string) (*Delegation, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.byInst[instance]
+	if !ok || d == nil {
+		return nil, false
+	}
+	cp := *d
+	cp.Scope = append([]string(nil), d.Scope...)
+	return &cp, true
 }
 
 // AuditLog returns the most recent audit events, newest first, up to limit.
