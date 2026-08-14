@@ -208,13 +208,28 @@ func (s *Store) Flush() error {
 
 	raw, err := json.MarshalIndent(st, "", " ")
 	if err != nil {
+		s.mu.Lock()
+		s.dirty = true
+		s.mu.Unlock()
 		return err
+	}
+	if prev, readErr := os.ReadFile(s.path); readErr == nil && len(prev) > 0 {
+		_ = os.WriteFile(s.path+".bak", prev, 0o600)
 	}
 	tmp := s.path + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		s.mu.Lock()
+		s.dirty = true
+		s.mu.Unlock()
 		return err
 	}
-	return os.Rename(tmp, s.path)
+	if err := os.Rename(tmp, s.path); err != nil {
+		s.mu.Lock()
+		s.dirty = true
+		s.mu.Unlock()
+		return err
+	}
+	return nil
 }
 
 func (s *Store) AddDelegation(d *Delegation) {
