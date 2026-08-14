@@ -149,3 +149,24 @@ func TestStoreLoadRejectsUnsupportedSchemaVersion(t *testing.T) {
 		t.Fatalf("expected schema version error, got %v", err)
 	}
 }
+
+func TestStoreFlushWritesBackupFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	s := NewStore(path)
+	s.AddDelegation(&Delegation{Instance: "inst-1", Principal: "spiffe://a/p", Delegate: "spiffe://b/d", Scope: []string{"read:orders"}})
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	// Second flush should preserve first snapshot in .bak
+	s.AddDelegation(&Delegation{Instance: "inst-2", Principal: "spiffe://a/p", Delegate: "spiffe://b/d", Scope: []string{"write:audit"}})
+	if err := s.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	bakRaw, err := os.ReadFile(path + ".bak")
+	if err != nil {
+		t.Fatalf("expected .bak file: %v", err)
+	}
+	if !strings.Contains(string(bakRaw), "inst-1") || strings.Contains(string(bakRaw), "inst-2") {
+		t.Fatalf(".bak should contain previous snapshot only, got:\n%s", bakRaw)
+	}
+}
