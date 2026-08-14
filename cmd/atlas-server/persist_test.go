@@ -137,3 +137,15 @@ func TestInMemoryWhenNoPath(t *testing.T) {
 		t.Fatalf("flush (in-memory) should be a no-op, got: %v", err)
 	}
 }
+
+func TestStoreLoadRejectsUnsupportedSchemaVersion(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(path, []byte(`{"version":99,"delegations":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := NewStore(path)
+	err := s.Load()
+	if err == nil || !strings.Contains(err.Error(), "unsupported store schema version") {
+		t.Fatalf("expected schema version error, got %v", err)
+	}
+}
