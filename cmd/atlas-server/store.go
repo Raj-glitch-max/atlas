@@ -113,6 +113,7 @@ type DelegationStore interface {
 	ObserveLatency(seconds float64)
 	LatencySnapshot() HistogramSnapshot
 	Graph() GraphDTO
+	ExportSnapshot() persistedState
 }
 
 var _ DelegationStore = (*Store)(nil)
@@ -160,9 +161,22 @@ func (s *Store) Load() error {
 	if s.path == "" {
 		return nil
 	}
-	raw, err := os.ReadFile(s.path)
+	return s.loadFile(s.path, true)
+}
+
+// RestoreFromBackup loads state from the .bak snapshot when the primary file
+// is damaged or unavailable. Never called implicitly so corruption is visible.
+func (s *Store) RestoreFromBackup() error {
+	if s.path == "" {
+		return fmt.Errorf("cannot restore backup for in-memory store")
+	}
+	return s.loadFile(s.path+".bak", false)
+}
+
+func (s *Store) loadFile(path string, allowMissing bool) error {
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if allowMissing && os.IsNotExist(err) {
 			return nil // fresh start
 		}
 		return err
@@ -186,6 +200,27 @@ func (s *Store) Load() error {
 	s.audit = st.Audit
 	s.metrics = st.Metrics
 	return nil
+}
+
+// ExportSnapshot returns a deep-copied, schema-versioned state snapshot.
+func (s *Store) ExportSnapshot() persistedState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	dels := make([]*Delegation, 0, len(s.order))
+	for _, inst := range s.order {
+		if d := s.byInst[inst]; d != nil {
+			cp := *d
+			cp.Scope = append([]string(nil), d.Scope...)
+			dels = append(dels, &cp)
+		}
+	}
+	return persistedState{
+		Version:     storeSchemaVersion,
+		Delegations: dels,
+		Order:       append([]string(nil), s.order...),
+		Audit:       append([]AuditEvent(nil), s.audit...),
+		Metrics:     s.metrics,
+	}
 }
 
 // Flush atomically writes the snapshot when dirty and a path is configured.
