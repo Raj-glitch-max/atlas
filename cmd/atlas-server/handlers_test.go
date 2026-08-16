@@ -86,3 +86,33 @@ func TestGetDelegationByID(t *testing.T) {
 		t.Fatalf("nested path expected 404, got %d", code)
 	}
 }
+
+func TestAuditFilterAndLimitBounds(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	_, issued := post(t, ts.URL+"/issue", issueReq{
+		Principal: "spiffe://domain-a.test/workload/orders",
+		Delegate:  "spiffe://domain-b.test/agent/alpha",
+		Scope:     []string{"read:orders"}, TTLSeconds: 300,
+	})
+	post(t, ts.URL+"/verify", verifyReq{Record: issued["record"].(string)})
+	post(t, ts.URL+"/revoke", revokeReq{Instance: issued["instance"].(string)})
+
+	code, body := getJSON(t, ts.URL+"/audit?type=revoke")
+	if code != 200 {
+		t.Fatalf("status=%d", code)
+	}
+	evs := body["events"].([]any)
+	if len(evs) != 1 || evs[0].(map[string]any)["type"] != "revoke" {
+		t.Fatalf("expected 1 revoke event, got %v", evs)
+	}
+
+	if code, _ := getJSON(t, ts.URL+"/audit?limit=0"); code != 400 {
+		t.Fatalf("limit=0 expected 400, got %d", code)
+	}
+	if code, _ := getJSON(t, ts.URL+"/audit?limit=abc"); code != 400 {
+		t.Fatalf("non-numeric limit expected 400, got %d", code)
+	}
+	if code, _ := getJSON(t, ts.URL+"/audit?limit=50000"); code != 200 {
+		t.Fatalf("large limit should clamp to 200 OK, got %d", code)
+	}
+}
