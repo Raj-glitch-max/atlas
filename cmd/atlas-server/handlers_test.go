@@ -116,3 +116,18 @@ func TestAuditFilterAndLimitBounds(t *testing.T) {
 		t.Fatalf("large limit should clamp to 200 OK, got %d", code)
 	}
 }
+
+func TestSecurityHeaders(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	resp, err := http.Get(ts.URL + "/bundle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("missing nosniff header: %v", resp.Header)
+	}
+	if resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("missing no-store on /bundle: %v", resp.Header)
+	}
+}
