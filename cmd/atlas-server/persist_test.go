@@ -201,3 +201,50 @@ func TestStoreRestoreFromBackup(t *testing.T) {
 		t.Fatal("expected error restoring in-memory store")
 	}
 }
+
+func TestBackupEndpointAuthAndPayload(t *testing.T) {
+	clk := &fixedClock{t: time.Unix(1_800_000_000, 0).UTC()}
+	app, err := NewApp(Config{Domain: "domain-a.test", APIKey: "topsecret"}, clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(app.Router())
+	t.Cleanup(ts.Close)
+
+	// Unauthenticated /backup -> 401
+	resp, err := http.Get(ts.URL + "/backup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 401 {
+		t.Fatalf("GET /backup without token expected 401, got %d", resp.StatusCode)
+	}
+
+	// Issue a delegation, then fetch /backup with bearer token
+	req, _ := http.NewRequest("POST", ts.URL+"/issue", strings.NewReader(`{"principal":"spiffe://domain-a.test/p","delegate":"spiffe://domain-b.test/d","scope":["read:orders"]}`))
+	req.Header.Set("Authorization", "Bearer topsecret")
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("issue failed: %v", err)
+	}
+	resp.Body.Close()
+
+	req, _ = http.NewRequest("GET", ts.URL+"/backup", nil)
+	req.Header.Set("Authorization", "Bearer topsecret")
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("GET /backup with token expected 200, got %d", resp.StatusCode)
+	}
+	var snap persistedState
+	if err := json.NewDecoder(resp.Body).Decode(&snap); err != nil {
+		t.Fatalf("decode backup: %v", err)
+	}
+	if snap.Version != storeSchemaVersion || len(snap.Delegations) != 1 || snap.Metrics.Issued != 1 {
+		t.Fatalf("unexpected backup snapshot: %+v", snap)
+	}
+}
