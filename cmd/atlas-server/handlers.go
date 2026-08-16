@@ -247,7 +247,37 @@ func (a *App) handleRevoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleDelegations(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"delegations": a.sessionFor(r).store.Delegations()})
+	q := r.URL.Query()
+	revokedFilter := q.Get("revoked")
+	if revokedFilter != "" && revokedFilter != "true" && revokedFilter != "false" {
+		writeErr(w, badRequest("revoked filter must be 'true' or 'false'"))
+		return
+	}
+	principalFilter := q.Get("principal")
+	delegateFilter := q.Get("delegate")
+
+	all := a.sessionFor(r).store.Delegations()
+	if revokedFilter == "" && principalFilter == "" && delegateFilter == "" {
+		writeJSON(w, 200, map[string]any{"delegations": all})
+		return
+	}
+	filtered := make([]*Delegation, 0, len(all))
+	for _, d := range all {
+		if revokedFilter == "true" && !d.Revoked {
+			continue
+		}
+		if revokedFilter == "false" && d.Revoked {
+			continue
+		}
+		if principalFilter != "" && !strings.Contains(d.Principal, principalFilter) {
+			continue
+		}
+		if delegateFilter != "" && !strings.Contains(d.Delegate, delegateFilter) {
+			continue
+		}
+		filtered = append(filtered, d)
+	}
+	writeJSON(w, 200, map[string]any{"delegations": filtered})
 }
 
 func (a *App) handleAudit(w http.ResponseWriter, r *http.Request) {
