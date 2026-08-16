@@ -298,11 +298,28 @@ func (a *App) handleDelegationByID(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleAudit(w http.ResponseWriter, r *http.Request) {
 	limit := 100
 	if q := r.URL.Query().Get("limit"); q != "" {
-		if n, err := strconv.Atoi(q); err == nil {
-			limit = n
+		n, err := strconv.Atoi(q)
+		if err != nil || n < 1 {
+			writeErr(w, badRequest("limit must be a positive integer"))
+			return
 		}
+		if n > 1000 {
+			n = 1000
+		}
+		limit = n
 	}
-	writeJSON(w, 200, map[string]any{"events": a.sessionFor(r).store.AuditLog(limit)})
+	eventType := r.URL.Query().Get("type")
+	events := a.sessionFor(r).store.AuditLog(limit)
+	if eventType != "" {
+		filtered := make([]AuditEvent, 0, len(events))
+		for _, e := range events {
+			if e.Type == eventType {
+				filtered = append(filtered, e)
+			}
+		}
+		events = filtered
+	}
+	writeJSON(w, 200, map[string]any{"events": events})
 }
 
 func (a *App) handleGraph(w http.ResponseWriter, r *http.Request) {
