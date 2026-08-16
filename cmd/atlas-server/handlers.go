@@ -26,6 +26,7 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("/verify", a.only(http.MethodPost, a.limit(a.handleVerify)))
 	mux.HandleFunc("/revoke", a.only(http.MethodPost, a.limit(a.requireAuth(a.handleRevoke))))
 	mux.HandleFunc("/delegations", a.only(http.MethodGet, a.handleDelegations))
+	mux.HandleFunc("/delegations/", a.only(http.MethodGet, a.handleDelegationByID))
 	mux.HandleFunc("/audit", a.only(http.MethodGet, a.handleAudit))
 	mux.HandleFunc("/graph", a.only(http.MethodGet, a.handleGraph))
 	mux.HandleFunc("/stats", a.only(http.MethodGet, a.handleStats))
@@ -278,6 +279,20 @@ func (a *App) handleDelegations(w http.ResponseWriter, r *http.Request) {
 		filtered = append(filtered, d)
 	}
 	writeJSON(w, 200, map[string]any{"delegations": filtered})
+}
+
+func (a *App) handleDelegationByID(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimPrefix(r.URL.Path, "/delegations/")
+	if id == "" || strings.Contains(id, "/") {
+		writeErr(w, &apiError{Status: http.StatusNotFound, Message: "delegation not found"})
+		return
+	}
+	d, ok := a.sessionFor(r).store.GetDelegation(id)
+	if !ok {
+		writeErr(w, &apiError{Status: http.StatusNotFound, Message: "delegation not found: " + id})
+		return
+	}
+	writeJSON(w, 200, d)
 }
 
 func (a *App) handleAudit(w http.ResponseWriter, r *http.Request) {
