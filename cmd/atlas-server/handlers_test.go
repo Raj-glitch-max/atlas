@@ -65,3 +65,24 @@ func TestDelegationsQueryFiltering(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+func TestGetDelegationByID(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	_, issued := post(t, ts.URL+"/issue", issueReq{
+		Principal: "spiffe://domain-a.test/workload/orders",
+		Delegate:  "spiffe://domain-b.test/agent/alpha",
+		Scope:     []string{"read:orders"}, TTLSeconds: 300,
+	})
+	inst := issued["instance"].(string)
+
+	code, got := getJSON(t, ts.URL+"/delegations/"+inst)
+	if code != 200 || got["instance"] != inst || got["revoked"] != false {
+		t.Fatalf("GET /delegations/%s failed: code=%d body=%v", inst, code, got)
+	}
+	if code, _ := getJSON(t, ts.URL+"/delegations/nonexistent-inst"); code != 404 {
+		t.Fatalf("missing instance expected 404, got %d", code)
+	}
+	if code, _ := getJSON(t, ts.URL+"/delegations/a/b"); code != 404 {
+		t.Fatalf("nested path expected 404, got %d", code)
+	}
+}
