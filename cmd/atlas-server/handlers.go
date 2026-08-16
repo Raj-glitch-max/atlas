@@ -35,10 +35,21 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("/metrics", a.only(http.MethodGet, a.handleMetrics))
 	mux.HandleFunc("/activity", a.only(http.MethodGet, a.handleActivity))
 	mux.HandleFunc("/session", a.only(http.MethodPost, a.limit(a.handleSession)))
-	return a.accessLog(a.cors(mux))
+	return a.accessLog(a.securityHeaders(a.cors(mux)))
 }
 
 // ---- middleware ----
+
+func (a *App) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		switch r.URL.Path {
+		case "/issue", "/bundle", "/backup", "/session":
+			w.Header().Set("Cache-Control", "no-store")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
 func (a *App) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
