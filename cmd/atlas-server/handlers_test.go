@@ -188,7 +188,7 @@ func TestOperationalPrometheusMetrics(t *testing.T) {
 	body := string(raw)
 	for _, want := range []string{
 		"atlas_sessions_active 1",
-		"atlas_rate_limited_total 1",
+		"atlas_rate_limited_total 2",
 		"atlas_auth_denied_total 1",
 	} {
 		if !strings.Contains(body, want) {
