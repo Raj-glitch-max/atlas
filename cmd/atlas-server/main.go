@@ -43,6 +43,7 @@ func main() {
 
 	logReq := flag.Bool("log-requests", envBool("ATLAS_LOG_REQUESTS", true), "emit a structured access log line per request")
 	logVerbose := flag.Bool("log-verbose", envBool("ATLAS_LOG_VERBOSE", false), "also log health/readyz/metrics probe traffic")
+	revWindow := flag.Duration("revocation-r", envDuration("ATLAS_REVOCATION_R", 2*time.Second), "revocation freshness bound R (e.g. 2s, 10s)")
 	flag.Parse()
 
 	fc, err := loadFileConfig(*cfgPath)
@@ -93,6 +94,13 @@ func main() {
 		if fc.LogVerbose != nil && !setFlags["log-verbose"] && os.Getenv("ATLAS_LOG_VERBOSE") == "" {
 			*logVerbose = *fc.LogVerbose
 		}
+		if fc.RevocationWindow != "" && !setFlags["revocation-r"] && os.Getenv("ATLAS_REVOCATION_R") == "" {
+			d, err := time.ParseDuration(fc.RevocationWindow)
+			if err != nil {
+				log.Fatalf("atlas-server: invalid revocationR %q in config: %v", fc.RevocationWindow, err)
+			}
+			*revWindow = d
+		}
 	}
 
 	if (*tlsCert == "") != (*tlsKey == "") {
@@ -123,6 +131,7 @@ func main() {
 		TrustProxy:      *trustProxy,
 		LogRequests:     *logReq,
 		LogVerbose:      *logVerbose,
+		RevocationWindow: *revWindow,
 	}, systemClock{})
 	if err != nil {
 		log.Fatalf("atlas-server: %v", err)
@@ -156,10 +165,14 @@ func main() {
 	// Freshness refresher: re-sign the current revoked set every second so the
 	// held snapshot never ages past the freshness bound R (= 2s) even when no
 	// revocations occur.
+	refreshEvery := app.revWindow / 2
+	if refreshEvery < 100*time.Millisecond {
+		refreshEvery = 100 * time.Millisecond
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
-		t := time.NewTicker(time.Second)
+		t := time.NewTicker(refreshEvery)
 		defer t.Stop()
 		for {
 			select {
@@ -304,6 +317,15 @@ func envBool(key string, def bool) bool {
 	if v := os.Getenv(key); v != "" {
 		if b, err := strconv.ParseBool(v); err == nil {
 			return b
+		}
+	}
+	return def
+}
+
+func envDuration(key string, def time.Duration) time.Duration {
+	if v := os.Getenv(key); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			return d
 		}
 	}
 	return def

@@ -76,11 +76,12 @@ type Config struct {
 	PermissionsFile string   // JSON file mapping SPIFFE IDs to permission sets (per-principal)
 	Mode            string   // issuance mode: "open", "strict", "sandbox"
 
-	AllowOrigin  string // CORS Access-Control-Allow-Origin ("" => "*", dev default)
-	RateLimitRPM int    // per-IP requests/min on mutating endpoints (0 => off)
-	TrustProxy   bool   // behind a proxy/PaaS: derive the client IP from X-Forwarded-For
-	LogRequests  bool   // emit a structured access log line per request
-	LogVerbose   bool   // also log noisy probe/scrape endpoints
+	AllowOrigin      string        // CORS Access-Control-Allow-Origin ("" => "*", dev default)
+	RateLimitRPM     int           // per-IP requests/min on mutating endpoints (0 => off)
+	TrustProxy       bool          // behind a proxy/PaaS: derive the client IP from X-Forwarded-For
+	LogRequests      bool          // emit a structured access log line per request
+	LogVerbose       bool          // also log noisy probe/scrape endpoints
+	RevocationWindow time.Duration // revocation freshness bound R (<=0 => 2s default)
 }
 
 // App is the server's composition root. It holds only state that is SHARED
@@ -176,7 +177,11 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	if err := trust.Provision(tm, clock.Now()); err != nil {
 		return nil, err
 	}
-	policy, err := verify.NewPolicy(2*time.Second, 30*time.Second, false)
+	revWindow := cfg.RevocationWindow
+	if revWindow <= 0 {
+		revWindow = 2 * time.Second
+	}
+	policy, err := verify.NewPolicy(revWindow, 30*time.Second, false)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +208,7 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 		clock: clock, domain: td, keyID: keyID, apiKey: cfg.APIKey,
 		pubKey: &key.PublicKey, pubKeyHex: publicKeyHex(&key.PublicKey), listID: listID,
 		authority: authority, trust: trust, publisher: publisher,
-		policy: policy, revWindow: 2 * time.Second,
+		policy: policy, revWindow: revWindow,
 		allowOrigin: allowOrigin, limiter: limiter, trustProxy: cfg.TrustProxy,
 		logRequests: cfg.LogRequests, logVerbose: cfg.LogVerbose,
 		mode:     cfg.Mode,

@@ -13,19 +13,20 @@ import (
 // Pointer fields distinguish unset values from explicit zero/false settings so
 // precedence stays flag > env > config file > default.
 type fileConfig struct {
-	Addr        string   `json:"addr"`
-	TrustDomain string   `json:"trustDomain"`
-	Store       string   `json:"store"`
-	Key         string   `json:"key"`
-	APIKey      string   `json:"apiKey"`
-	Grant       []string `json:"grant"`
-	AllowOrigin string   `json:"allowOrigin"`
-	TrustProxy  *bool    `json:"trustProxy"`
-	RateLimit   *int     `json:"rateLimit"`
-	TLSCert     string   `json:"tlsCert"`
-	TLSKey      string   `json:"tlsKey"`
-	LogRequests *bool    `json:"logRequests"`
-	LogVerbose  *bool    `json:"logVerbose"`
+	Addr             string   `json:"addr"`
+	TrustDomain      string   `json:"trustDomain"`
+	Store            string   `json:"store"`
+	Key              string   `json:"key"`
+	APIKey           string   `json:"apiKey"`
+	Grant            []string `json:"grant"`
+	AllowOrigin      string   `json:"allowOrigin"`
+	TrustProxy       *bool    `json:"trustProxy"`
+	RateLimit        *int     `json:"rateLimit"`
+	TLSCert          string   `json:"tlsCert"`
+	TLSKey           string   `json:"tlsKey"`
+	LogRequests      *bool    `json:"logRequests"`
+	LogVerbose       *bool    `json:"logVerbose"`
+	RevocationWindow string   `json:"revocationR"`
 }
 
 func loadFileConfig(path string) (*fileConfig, error) {
