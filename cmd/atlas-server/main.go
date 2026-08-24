@@ -20,7 +20,9 @@ const version = "0.1.0-dev"
 func main() {
 	// Every flag falls back to an ATLAS_* environment variable, so the same
 	// binary is configured by flags in dev and by env in a container/orchestrator
-	// (precedence: an explicitly-set flag wins over env, which wins over default).
+	// (precedence: an explicitly-set flag wins over env, which wins over config
+	// file, which wins over default).
+	cfgPath := flag.String("config", envOr("ATLAS_CONFIG", ""), "optional path to a JSON configuration file")
 	addr := flag.String("addr", defaultAddr(), "listen address (PaaS: set PORT and this binds 0.0.0.0:$PORT)")
 	domain := flag.String("trust-domain", envOr("ATLAS_TRUST_DOMAIN", "domain-a.test"), "server trust domain (issued principals must belong to it)")
 	store := flag.String("store", envOr("ATLAS_STORE", ""), "path to a durable state file (default: in-memory only)")
@@ -43,6 +45,56 @@ func main() {
 	logVerbose := flag.Bool("log-verbose", envBool("ATLAS_LOG_VERBOSE", false), "also log health/readyz/metrics probe traffic")
 	flag.Parse()
 
+	fc, err := loadFileConfig(*cfgPath)
+	if err != nil {
+		log.Fatalf("atlas-server: %v", err)
+	}
+	setFlags := map[string]bool{}
+	flag.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
+
+	var grantSet []string
+	if fc != nil {
+		if fc.Addr != "" && !setFlags["addr"] && os.Getenv("ATLAS_ADDR") == "" && os.Getenv("PORT") == "" {
+			*addr = fc.Addr
+		}
+		if fc.TrustDomain != "" && !setFlags["trust-domain"] && os.Getenv("ATLAS_TRUST_DOMAIN") == "" {
+			*domain = fc.TrustDomain
+		}
+		if fc.Store != "" && !setFlags["store"] && os.Getenv("ATLAS_STORE") == "" {
+			*store = fc.Store
+		}
+		if fc.Key != "" && !setFlags["key"] && os.Getenv("ATLAS_KEY") == "" {
+			*keyPath = fc.Key
+		}
+		if fc.APIKey != "" && !setFlags["api-key"] && os.Getenv("ATLAS_API_KEY") == "" {
+			*apiKey = fc.APIKey
+		}
+		if len(fc.Grant) > 0 && !setFlags["grant"] && os.Getenv("ATLAS_GRANT") == "" {
+			grantSet = append(grantSet, fc.Grant...)
+		}
+		if fc.AllowOrigin != "" && !setFlags["allow-origin"] && os.Getenv("ATLAS_ALLOW_ORIGIN") == "" {
+			*allowOrigin = fc.AllowOrigin
+		}
+		if fc.TrustProxy != nil && !setFlags["trust-proxy"] && os.Getenv("ATLAS_TRUST_PROXY") == "" {
+			*trustProxy = *fc.TrustProxy
+		}
+		if fc.RateLimit != nil && !setFlags["rate-limit"] && os.Getenv("ATLAS_RATE_LIMIT") == "" {
+			*rateLimit = *fc.RateLimit
+		}
+		if fc.TLSCert != "" && !setFlags["tls-cert"] && os.Getenv("ATLAS_TLS_CERT") == "" {
+			*tlsCert = fc.TLSCert
+		}
+		if fc.TLSKey != "" && !setFlags["tls-key"] && os.Getenv("ATLAS_TLS_KEY") == "" {
+			*tlsKey = fc.TLSKey
+		}
+		if fc.LogRequests != nil && !setFlags["log-requests"] && os.Getenv("ATLAS_LOG_REQUESTS") == "" {
+			*logReq = *fc.LogRequests
+		}
+		if fc.LogVerbose != nil && !setFlags["log-verbose"] && os.Getenv("ATLAS_LOG_VERBOSE") == "" {
+			*logVerbose = *fc.LogVerbose
+		}
+	}
+
 	if (*tlsCert == "") != (*tlsKey == "") {
 		log.Fatal("atlas-server: -tls-cert and -tls-key must be provided together")
 	}
@@ -50,8 +102,8 @@ func main() {
 		log.Fatal("atlas-server: -mtls cannot be used with -tls-cert/-tls-key")
 	}
 
-	var grantSet []string
 	if *grant != "" {
+		grantSet = nil
 		for _, s := range strings.Split(*grant, ",") {
 			if s = strings.TrimSpace(s); s != "" {
 				grantSet = append(grantSet, s)
