@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -129,5 +130,26 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 	if resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("missing no-store on /bundle: %v", resp.Header)
+	}
+}
+
+func TestTrailingJSONAndMethodNotAllowed(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	resp, err := http.Post(ts.URL+"/verify", "application/json", strings.NewReader(`{"record":"abc"}{"extra":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 400 {
+		t.Fatalf("trailing JSON token expected 400, got %d", resp.StatusCode)
+	}
+
+	resp, err = http.Get(ts.URL + "/issue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 405 {
+		t.Fatalf("GET /issue expected 405, got %d", resp.StatusCode)
 	}
 }
