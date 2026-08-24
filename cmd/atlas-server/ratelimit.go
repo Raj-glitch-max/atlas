@@ -119,6 +119,7 @@ func (a *App) limit(h http.HandlerFunc) http.HandlerFunc {
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !a.limiter.allow(clientIP(r, a.trustProxy)) {
+			a.rateLimited.Add(1)
 			w.Header().Set("Retry-After", "1")
 			writeErr(w, &apiError{Status: http.StatusTooManyRequests, Message: "rate limit exceeded; slow down"})
 			return

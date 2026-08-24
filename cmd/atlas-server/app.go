@@ -14,6 +14,7 @@ import (
 	"crypto/ecdsa"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Raj-glitch-max/atlas/internal/issuance"
@@ -115,6 +116,9 @@ type App struct {
 
 	// activity is the cross-session aggregate exposed at /activity.
 	activity *activityLog
+
+	rateLimited atomic.Int64
+	authDenied  atomic.Int64
 }
 
 // NewApp wires the full engine for a trust domain. The revocation window R and

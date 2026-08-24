@@ -86,6 +86,7 @@ func (a *App) requireAuth(h http.HandlerFunc) http.HandlerFunc {
 		if a.apiKey != "" {
 			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if subtle.ConstantTimeCompare([]byte(got), []byte(a.apiKey)) != 1 {
+				a.authDenied.Add(1)
 				writeErr(w, &apiError{Status: 401, Message: "unauthorized: a valid bearer token is required for this endpoint"})
 				return
 			}
@@ -441,4 +442,7 @@ func (a *App) handleMetrics(w http.ResponseWriter, _ *http.Request) {
 	fmt.Fprintf(w, "atlas_verify_latency_seconds_bucket{le=\"+Inf\"} %d\n", h.Total)
 	fmt.Fprintf(w, "atlas_verify_latency_seconds_sum %g\n", h.Sum)
 	fmt.Fprintf(w, "atlas_verify_latency_seconds_count %d\n", h.Total)
+	fmt.Fprintf(w, "# HELP atlas_sessions_active Currently live isolated sandbox sessions.\n# TYPE atlas_sessions_active gauge\natlas_sessions_active %d\n", a.SessionCount())
+	fmt.Fprintf(w, "# HELP atlas_rate_limited_total Requests rejected by per-IP rate limiting.\n# TYPE atlas_rate_limited_total counter\natlas_rate_limited_total %d\n", a.rateLimited.Load())
+	fmt.Fprintf(w, "# HELP atlas_auth_denied_total Requests rejected due to missing or invalid bearer token.\n# TYPE atlas_auth_denied_total counter\natlas_auth_denied_total %d\n", a.authDenied.Load())
 }
