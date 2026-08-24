@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -135,6 +136,10 @@ func decode(r *http.Request, w http.ResponseWriter, v any) *apiError {
 			}
 		}
 		return badRequest("invalid JSON: " + err.Error())
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return badRequest("invalid JSON: trailing data after request object")
 	}
 	return nil
 }
