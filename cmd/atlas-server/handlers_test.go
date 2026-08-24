@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -151,5 +153,46 @@ func TestTrailingJSONAndMethodNotAllowed(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != 405 {
 		t.Fatalf("GET /issue expected 405, got %d", resp.StatusCode)
+	}
+}
+
+func TestOperationalPrometheusMetrics(t *testing.T) {
+	clk := &fixedClock{t: time.Unix(1_800_000_000, 0).UTC()}
+	app, err := NewApp(Config{Domain: "domain-a.test", APIKey: "secret", RateLimitRPM: 6}, clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(app.Router())
+	t.Cleanup(ts.Close)
+
+	// Trigger auth denied (401)
+	resp, _ := http.Post(ts.URL+"/issue", "application/json", strings.NewReader(`{}`))
+	resp.Body.Close()
+	// Trigger rate limit (429) after burst=1
+	post(t, ts.URL+"/verify", verifyReq{Record: "a"})
+	resp, _ = http.Post(ts.URL+"/verify", "application/json", strings.NewReader(`{"record":"a"}`))
+	resp.Body.Close()
+
+	// Create one active session
+	req, _ := http.NewRequest("GET", ts.URL+"/delegations", nil)
+	req.Header.Set(sessionHeader, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	r2, _ := http.DefaultClient.Do(req)
+	r2.Body.Close()
+
+	mResp, err := http.Get(ts.URL + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mResp.Body.Close()
+	raw, _ := io.ReadAll(mResp.Body)
+	body := string(raw)
+	for _, want := range []string{
+		"atlas_sessions_active 1",
+		"atlas_rate_limited_total 1",
+		"atlas_auth_denied_total 1",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("metrics missing %q:\n%s", want, body)
+		}
 	}
 }
