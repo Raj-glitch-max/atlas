@@ -53,9 +53,12 @@ func (a *App) accessLog(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		start := a.clock.Now()
+		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w}
 		next.ServeHTTP(rec, r)
+		if rec.status == 0 {
+			rec.status = http.StatusOK
+		}
 		log.Printf("atlas access: %d %s %s %s %s %db",
 			rec.status, r.Method, r.URL.Path,
 			time.Since(start).Round(time.Microsecond), clientIP(r, a.trustProxy), rec.bytes)
