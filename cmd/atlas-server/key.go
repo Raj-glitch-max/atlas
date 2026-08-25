@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 // loadOrCreateKey returns the authority signing key. With an empty path it
@@ -22,7 +23,7 @@ func loadOrCreateKey(path string) (*ecdsa.PrivateKey, error) {
 	switch {
 	case err == nil:
 		blk, _ := pem.Decode(raw)
-		if blk == nil {
+		if blk == nil || len(blk.Bytes) == 0 {
 			return nil, fmt.Errorf("key file %s: not PEM-encoded", path)
 		}
 		k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
@@ -47,6 +48,11 @@ func loadOrCreateKey(path string) (*ecdsa.PrivateKey, error) {
 			return nil, err
 		}
 		pemBytes := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+		if dir := filepath.Dir(path); dir != "" && dir != "." {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				return nil, fmt.Errorf("create key dir %s: %w", dir, err)
+			}
+		}
 		if err := os.WriteFile(path, pemBytes, 0o600); err != nil {
 			// Refusing to start is deliberate: -key asked for durability, and
 			// silently falling back to an ephemeral key would mean every record
