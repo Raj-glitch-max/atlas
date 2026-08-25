@@ -1,10 +1,12 @@
 package main
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadFileConfigValidAndErrors(t *testing.T) {
@@ -47,5 +49,29 @@ func TestLoadFileConfigValidAndErrors(t *testing.T) {
 	_ = os.WriteFile(trailing, []byte(`{"addr":":8087"}{"addr":":9000"}`), 0o600)
 	if _, err := loadFileConfig(trailing); err == nil {
 		t.Fatal("expected trailing JSON error")
+	}
+}
+
+func TestCustomRevocationWindowReflected(t *testing.T) {
+	clk := &fixedClock{t: time.Unix(1_800_000_000, 0).UTC()}
+	app, err := NewApp(Config{Domain: "domain-a.test", RevocationWindow: 15 * time.Second}, clk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(app.Router())
+	t.Cleanup(ts.Close)
+
+	for _, ep := range []string{"/version", "/stats", "/readyz"} {
+		code, body := getJSON(t, ts.URL+ep)
+		if code != 200 || body["revocationR"] != "15s" {
+			t.Fatalf("%s expected revocationR=15s (code %d), got %v", ep, code, body)
+		}
+	}
+
+	// Advance clock by 16s -> /readyz must fail closed (503)
+	clk.t = clk.t.Add(16 * time.Second)
+	code, body := getJSON(t, ts.URL+"/readyz")
+	if code != 503 || body["ready"] != false {
+		t.Fatalf("stale snapshot expected 503 ready=false, got code=%d body=%v", code, body)
 	}
 }
