@@ -277,3 +277,29 @@ func TestBodySizeLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionMintingAndCookieFallback(t *testing.T) {
+	h := newTestApp(t).Router()
+
+	code, minted := do(t, h, http.MethodPost, "/session", "", "")
+	if code != 200 {
+		t.Fatalf("POST /session status=%d body=%v", code, minted)
+	}
+	sid, _ := minted["session"].(string)
+	if !validSessionID(sid) {
+		t.Fatalf("invalid minted session id %q", sid)
+	}
+
+	// Issue via header, read back via atlas_session cookie
+	_, inst := issueIn(t, h, sid)
+	req := httptest.NewRequest(http.MethodGet, "/delegations", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookie, Value: sid})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	dels, _ := body["delegations"].([]any)
+	if len(dels) != 1 || dels[0].(map[string]any)["instance"] != inst {
+		t.Fatalf("cookie fallback did not resolve session: %v", body)
+	}
+}
