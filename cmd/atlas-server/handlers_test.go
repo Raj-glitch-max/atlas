@@ -196,3 +196,25 @@ func TestOperationalPrometheusMetrics(t *testing.T) {
 		}
 	}
 }
+
+func TestCORSPinnedOriginSetsVaryHeader(t *testing.T) {
+	app, err := NewApp(Config{Domain: "domain-a.test", AllowOrigin: "https://atlas.example"}, systemClock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(app.Router())
+	t.Cleanup(ts.Close)
+
+	req, _ := http.NewRequest(http.MethodOptions, ts.URL+"/verify", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.Header.Get("Access-Control-Allow-Origin") != "https://atlas.example" {
+		t.Fatalf("expected pinned origin, got %q", resp.Header.Get("Access-Control-Allow-Origin"))
+	}
+	if !strings.Contains(resp.Header.Get("Vary"), "Origin") {
+		t.Fatalf("expected Vary: Origin for pinned CORS, got %q", resp.Header.Get("Vary"))
+	}
+}
