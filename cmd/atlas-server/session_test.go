@@ -303,3 +303,33 @@ func TestSessionMintingAndCookieFallback(t *testing.T) {
 		t.Fatalf("cookie fallback did not resolve session: %v", body)
 	}
 }
+
+func TestSessionBundleIsolation(t *testing.T) {
+	h := newTestApp(t).Router()
+
+	_, instA := issueIn(t, h, sessA)
+	_, instB := issueIn(t, h, sessB)
+	if code, _ := do(t, h, http.MethodPost, "/revoke", sessA, `{"instance":"`+instA+`"}`); code != 200 {
+		t.Fatalf("revoke A failed: %d", code)
+	}
+
+	// Session A's bundle includes instA in revocation.revoked
+	code, bundleA := do(t, h, http.MethodGet, "/bundle", sessA, "")
+	if code != 200 {
+		t.Fatalf("bundle A status=%d", code)
+	}
+	revA := bundleA["revocation"].(map[string]any)["revoked"].([]any)
+	if len(revA) != 1 || revA[0] != instA {
+		t.Fatalf("session A bundle expected [%s], got %v", instA, revA)
+	}
+
+	// Session B's bundle must not observe A's revocation
+	code, bundleB := do(t, h, http.MethodGet, "/bundle", sessB, "")
+	if code != 200 {
+		t.Fatalf("bundle B status=%d", code)
+	}
+	revB := bundleB["revocation"].(map[string]any)["revoked"].([]any)
+	if len(revB) != 0 {
+		t.Fatalf("session B bundle leaked revocations: %v (B inst=%s)", revB, instB)
+	}
+}
