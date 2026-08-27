@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -100,5 +101,24 @@ func TestRateLimitBehindProxyIdentifiesRealClient(t *testing.T) {
 	r.RemoteAddr = "192.0.2.44:1234"
 	if got := clientIP(r, true); got != "192.0.2.44" {
 		t.Fatalf("missing XFF should fall back to RemoteAddr host, got %q", got)
+	}
+}
+
+func TestRateLimiter_LazySweepBoundsBuckets(t *testing.T) {
+	clk := &fakeClock{t: time.Unix(1_700_000_000, 0)}
+	rl := newRateLimiter(60, clk) // burst=10, full refill in 10s
+
+	for i := 0; i < 4100; i++ {
+		rl.allow(fmt.Sprintf("client-%d", i))
+	}
+	// Advance past full refill, then trigger one more new client to run lazy sweep.
+	clk.advance(30 * time.Second)
+	rl.allow("trigger-sweep")
+
+	rl.mu.Lock()
+	n := len(rl.buckets)
+	rl.mu.Unlock()
+	if n > 10 {
+		t.Fatalf("expected idle buckets swept, got %d remaining", n)
 	}
 }
