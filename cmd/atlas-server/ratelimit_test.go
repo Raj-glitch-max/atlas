@@ -122,3 +122,16 @@ func TestRateLimiter_LazySweepBoundsBuckets(t *testing.T) {
 		t.Fatalf("expected idle buckets swept, got %d remaining", n)
 	}
 }
+
+func TestClientIP_XRealIPFallback(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/issue", nil)
+	r.RemoteAddr = "10.0.0.1:4321"
+	r.Header.Set("X-Real-IP", "198.51.100.22")
+
+	if got := clientIP(r, false); got != "10.0.0.1" {
+		t.Fatalf("trustProxy=false must ignore X-Real-IP, got %q", got)
+	}
+	if got := clientIP(r, true); got != "198.51.100.22" {
+		t.Fatalf("trustProxy=true should fall back to X-Real-IP, got %q", got)
+	}
+}
