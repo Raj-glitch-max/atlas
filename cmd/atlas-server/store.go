@@ -282,6 +282,9 @@ func (s *Store) MarkRevoked(instance string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if d, ok := s.byInst[instance]; ok {
+		if d.Revoked {
+			return
+		}
 		d.Revoked = true
 	}
 	s.metrics.Revoked++
