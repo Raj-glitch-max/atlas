@@ -248,3 +248,18 @@ func TestBackupEndpointAuthAndPayload(t *testing.T) {
 		t.Fatalf("unexpected backup snapshot: %+v", snap)
 	}
 }
+
+func TestStoreGraphDeduplicatesNodesAndAuditBounds(t *testing.T) {
+	s := NewStore("")
+	s.AddDelegation(&Delegation{Instance: "i1", Principal: "spiffe://a/p1", Delegate: "spiffe://b/d1", Scope: []string{"read:orders"}})
+	s.AddDelegation(&Delegation{Instance: "i2", Principal: "spiffe://a/p1", Delegate: "spiffe://b/d1", Scope: []string{"write:audit"}})
+	s.MarkRevoked("i2")
+
+	g := s.Graph()
+	if len(g.Nodes) != 2 || len(g.Edges) != 2 {
+		t.Fatalf("expected 2 unique nodes and 2 edges, got %+v", g)
+	}
+	if !g.Edges[1].Revoked || g.Edges[0].Revoked {
+		t.Fatalf("unexpected edge revocation state: %+v", g.Edges)
+	}
+}
