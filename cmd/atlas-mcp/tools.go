@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 )
 
 // atlasTools defines the MCP tool surface. Descriptions are written for an
@@ -136,5 +138,58 @@ func atlasTools() []tool {
 				return pretty(raw), false
 			},
 		},
+		{
+			Name:        "atlas_inspect",
+			Description: "Decode a compact JWS delegation record's header and claims locally without calling the server. Does NOT verify the signature — use atlas_verify to verify.",
+			Schema: json.RawMessage(`{"type":"object","properties":{
+				"record":{"type":"string","description":"compact JWS delegation record"}
+			},"required":["record"]}`),
+			Handler: func(_ context.Context, _ *Client, args json.RawMessage) (string, bool) {
+				var a struct {
+					Record string `json:"record"`
+				}
+				if err := json.Unmarshal(args, &a); err != nil {
+					return errText("inspect", err)
+				}
+				hdr, claims, sigLen, err := decodeJWSUnverified(a.Record)
+				if err != nil {
+					return errText("inspect", err)
+				}
+				out, _ := json.MarshalIndent(map[string]any{
+					"header":         json.RawMessage(hdr),
+					"claims":         json.RawMessage(claims),
+					"signatureBytes": sigLen,
+					"verified":       false,
+				}, "", "  ")
+				return "Decoded (NOT verified — run atlas_verify before trusting):\n\n" + string(out), false
+			},
+		},
 	}
+}
+
+func decodeJWSUnverified(rec string) (hdr, claims []byte, sigLen int, err error) {
+	parts := strings.Split(strings.TrimSpace(rec), ".")
+	if len(parts) != 3 {
+		return nil, nil, 0, fmt.Errorf("not a compact JWS (expected 3 dot-separated segments)")
+	}
+	decodeObj := func(seg, label string) ([]byte, error) {
+		raw, err := base64.RawURLEncoding.DecodeString(seg)
+		if err != nil {
+			return nil, fmt.Errorf("bad %s base64url: %w", label, err)
+		}
+		var obj map[string]any
+		if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
+			return nil, fmt.Errorf("%s is not a JSON object", label)
+		}
+		return raw, nil
+	}
+	hdr, err = decodeObj(parts[0], "header")
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	claims, err = decodeObj(parts[1], "payload")
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	return hdr, claims, len(parts[2]), nil
 }
