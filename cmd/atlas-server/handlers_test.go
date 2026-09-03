@@ -239,3 +239,27 @@ func TestRepeatedRevokeIdempotentMetrics(t *testing.T) {
 		t.Fatalf("expected revoked=1 after repeated revoke, got %v", stats["revoked"])
 	}
 }
+
+func TestIssueValidationErrors(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"missing principal", `{"delegate":"spiffe://domain-b.test/d","scope":["read:orders"]}`},
+		{"empty scope", `{"principal":"spiffe://domain-a.test/p","delegate":"spiffe://domain-b.test/d","scope":[]}`},
+		{"bad principal spiffe", `{"principal":"not-spiffe","delegate":"spiffe://domain-b.test/d","scope":["read:orders"]}`},
+		{"bad delegate spiffe", `{"principal":"spiffe://domain-a.test/p","delegate":"not-spiffe","scope":["read:orders"]}`},
+		{"unknown field", `{"principal":"spiffe://domain-a.test/p","delegate":"spiffe://domain-b.test/d","scope":["read:orders"],"extra":1}`},
+	}
+	for _, tc := range cases {
+		resp, err := http.Post(ts.URL+"/issue", "application/json", strings.NewReader(tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != 400 {
+			t.Fatalf("%s: expected 400, got %d", tc.name, resp.StatusCode)
+		}
+	}
+}
