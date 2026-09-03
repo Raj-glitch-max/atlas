@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -64,6 +65,18 @@ func (c *Client) call(ctx context.Context, method, path string, body any) (json.
 func (c *Client) Health(ctx context.Context) error {
 	_, err := c.call(ctx, http.MethodGet, "/health", nil)
 	return err
+}
+func (c *Client) Ready(ctx context.Context) (json.RawMessage, error) {
+	return c.call(ctx, http.MethodGet, "/readyz", nil)
+}
+func (c *Client) Stats(ctx context.Context) (json.RawMessage, error) {
+	return c.call(ctx, http.MethodGet, "/stats", nil)
+}
+func (c *Client) Bundle(ctx context.Context) (json.RawMessage, error) {
+	return c.call(ctx, http.MethodGet, "/bundle", nil)
+}
+func (c *Client) DelegationByID(ctx context.Context, instance string) (json.RawMessage, error) {
+	return c.call(ctx, http.MethodGet, "/delegations/"+url.PathEscape(instance), nil)
 }
 func (c *Client) Issue(ctx context.Context, body any) (json.RawMessage, error) {
 	return c.call(ctx, http.MethodPost, "/issue", body)
