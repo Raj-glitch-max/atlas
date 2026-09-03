@@ -15,13 +15,19 @@ import (
 // protocol adapter over this API, so agents and the human UI share one trust
 // state (an agent-issued delegation appears in the UI graph, and vice versa).
 type Client struct {
-	base   string
-	apiKey string
-	http   *http.Client
+	base    string
+	apiKey  string
+	session string
+	http    *http.Client
 }
 
 func NewClient(base, apiKey string) *Client {
 	return &Client{base: base, apiKey: apiKey, http: &http.Client{Timeout: 8 * time.Second}}
+}
+
+func (c *Client) WithSession(session string) *Client {
+	c.session = session
+	return c
 }
 
 // call performs a request and returns the raw JSON body. On a non-2xx it
@@ -42,6 +48,9 @@ func (c *Client) call(ctx context.Context, method, path string, body any) (json.
 	req.Header.Set("Content-Type", "application/json")
 	if c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+	if c.session != "" {
+		req.Header.Set("X-Atlas-Session", c.session)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

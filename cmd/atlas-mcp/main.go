@@ -21,9 +21,10 @@ const mcpVersion = "0.1.0-dev"
 func main() {
 	api := flag.String("api", envOr("ATLAS_API", "http://127.0.0.1:8087"), "Atlas Server base URL")
 	apiKey := flag.String("api-key", envOr("ATLAS_API_KEY", ""), "bearer token for mutating tools (or $ATLAS_API_KEY)")
+	session := flag.String("session", envOr("ATLAS_SESSION", ""), "optional isolated sandbox session id (32 hex chars, or $ATLAS_SESSION)")
 	flag.Parse()
 
-	client := NewClient(*api, *apiKey)
+	client := NewClient(*api, *apiKey).WithSession(*session)
 
 	// Best-effort readiness probe (stderr only — stdout is the MCP channel).
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
