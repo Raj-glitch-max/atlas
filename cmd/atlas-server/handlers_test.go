@@ -218,3 +218,24 @@ func TestCORSPinnedOriginSetsVaryHeader(t *testing.T) {
 		t.Fatalf("expected Vary: Origin for pinned CORS, got %q", resp.Header.Get("Vary"))
 	}
 }
+
+func TestRepeatedRevokeIdempotentMetrics(t *testing.T) {
+	_, ts, _ := newTestServer(t)
+	_, issued := post(t, ts.URL+"/issue", issueReq{
+		Principal: "spiffe://domain-a.test/workload/orders",
+		Delegate:  "spiffe://domain-b.test/agent/alpha",
+		Scope:     []string{"read:orders"}, TTLSeconds: 300,
+	})
+	inst := issued["instance"].(string)
+
+	for i := 0; i < 3; i++ {
+		resp, _ := post(t, ts.URL+"/revoke", revokeReq{Instance: inst})
+		if resp.StatusCode != 200 {
+			t.Fatalf("revoke #%d status=%d", i+1, resp.StatusCode)
+		}
+	}
+	_, stats := getJSON(t, ts.URL+"/stats")
+	if stats["revoked"] != float64(1) {
+		t.Fatalf("expected revoked=1 after repeated revoke, got %v", stats["revoked"])
+	}
+}
