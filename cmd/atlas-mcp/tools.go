@@ -176,6 +176,45 @@ func atlasTools() []tool {
 				return "Decoded (NOT verified — run atlas_verify before trusting):\n\n" + string(out), false
 			},
 		},
+		{
+			Name:        "atlas_stats",
+			Description: "Return live server counters (issued, verified, accept/reject/inconclusive, revoked, snapshotAgeSecond) and trust domain metadata.",
+			Schema:      json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, c *Client, _ json.RawMessage) (string, bool) {
+				raw, err := c.Stats(ctx)
+				if err != nil {
+					return errText("stats", err)
+				}
+				return pretty(raw), false
+			},
+		},
+		{
+			Name:        "atlas_health",
+			Description: "Check Atlas Server liveness (/health) and readiness (/readyz — whether a fresh signed revocation snapshot is held).",
+			Schema:      json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, c *Client, _ json.RawMessage) (string, bool) {
+				if err := c.Health(ctx); err != nil {
+					return errText("health", err)
+				}
+				raw, err := c.Ready(ctx)
+				if err != nil {
+					return "Server healthy, readiness not satisfied:\n" + err.Error(), true
+				}
+				return pretty(raw), false
+			},
+		},
+		{
+			Name:        "atlas_bundle",
+			Description: "Export the relying-party trust bundle (public keys + latest signed revocation snapshot) for offline verification.",
+			Schema:      json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, c *Client, _ json.RawMessage) (string, bool) {
+				raw, err := c.Bundle(ctx)
+				if err != nil {
+					return errText("bundle", err)
+				}
+				return pretty(raw), false
+			},
+		},
 	}
 }
 
