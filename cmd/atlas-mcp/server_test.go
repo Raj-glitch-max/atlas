@@ -224,3 +224,26 @@ func TestToolInspectValidAndMalformed(t *testing.T) {
 		t.Fatalf("malformed record should return isError:true, got %s", rawErr)
 	}
 }
+
+func TestToolVerifyRequireScope(t *testing.T) {
+	ts := mockAtlas(t)
+	srv := NewServer(NewClient(ts.URL, ""))
+	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k1","typ":"atlas-record+jws"}`))
+	pl := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"spiffe://domain-a.test/p","scope":["read:orders"]}`))
+	rec := hdr + "." + pl + ".c2ln"
+
+	resps := run(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"atlas_verify","arguments":{"record":"`+rec+`","requireScope":"read:orders"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"atlas_verify","arguments":{"record":"`+rec+`","requireScope":"delete:all"}}}`,
+	)
+	if len(resps) != 2 {
+		t.Fatalf("want 2 responses, got %d", len(resps))
+	}
+	if txt := resultText(t, resps[0]); !strings.Contains(txt, "Authorized: YES") {
+		t.Fatalf("expected Authorized: YES, got %s", txt)
+	}
+	rawDenied, _ := json.Marshal(resps[1].Result)
+	if !strings.Contains(string(rawDenied), `"isError":true`) || !strings.Contains(string(rawDenied), "Authorized: NO") {
+		t.Fatalf("expected Authorized: NO + isError:true, got %s", rawDenied)
+	}
+}
