@@ -45,13 +45,15 @@ func atlasTools() []tool {
 		},
 		{
 			Name:        "atlas_verify",
-			Description: "Verify a presented delegation record offline (no live authority call). Returns the decision (accept | reject | inconclusive), the causes, the five-check trace (identity binding, signature, freshness, scope, revocation), and the measured latency. Use this to decide whether to honor a capability an agent presents.",
+			Description: "Verify a presented delegation record offline (no live authority call). Returns the decision (accept | reject | inconclusive), the causes, the five-check trace (identity binding, signature, freshness, scope, revocation), and the measured latency. Optionally pass requireScope to enforce an authorization gate (valid AND grants requireScope).",
 			Schema: json.RawMessage(`{"type":"object","properties":{
-				"record":{"type":"string","description":"the compact JWS delegation record to verify (from atlas_issue)"}
+				"record":{"type":"string","description":"the compact JWS delegation record to verify (from atlas_issue)"},
+				"requireScope":{"type":"string","description":"optional action scope the capability must grant after passing verification"}
 			},"required":["record"]}`),
 			Handler: func(ctx context.Context, c *Client, args json.RawMessage) (string, bool) {
 				var a struct {
-					Record string `json:"record"`
+					Record       string `json:"record"`
+					RequireScope string `json:"requireScope"`
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return errText("verify", err)
@@ -62,6 +64,7 @@ func atlasTools() []tool {
 				}
 				var r struct {
 					Decision      string   `json:"decision"`
+					Accept        bool     `json:"accept"`
 					Causes        []string `json:"causes"`
 					LatencyMicros int64    `json:"latencyMicros"`
 				}
@@ -69,6 +72,15 @@ func atlasTools() []tool {
 				head := fmt.Sprintf("Verdict: %s (%dµs)", r.Decision, r.LatencyMicros)
 				if len(r.Causes) > 0 {
 					head += " — " + fmt.Sprint(r.Causes)
+				}
+				if a.RequireScope != "" {
+					if !r.Accept {
+						return head + fmt.Sprintf("\nAuthorized: NO (capability not accepted for %q)\n\n%s", a.RequireScope, pretty(raw)), true
+					}
+					if !recordGrantsScope(a.Record, a.RequireScope) {
+						return head + fmt.Sprintf("\nAuthorized: NO (valid, but does not grant %q)\n\n%s", a.RequireScope, pretty(raw)), true
+					}
+					head += fmt.Sprintf("\nAuthorized: YES (grants %q)", a.RequireScope)
 				}
 				return head + "\n\n" + pretty(raw), false
 			},
@@ -192,4 +204,23 @@ func decodeJWSUnverified(rec string) (hdr, claims []byte, sigLen int, err error)
 		return nil, nil, 0, err
 	}
 	return hdr, claims, len(parts[2]), nil
+}
+
+func recordGrantsScope(rec, required string) bool {
+	_, claimsRaw, _, err := decodeJWSUnverified(rec)
+	if err != nil {
+		return false
+	}
+	var claims struct {
+		Scope []string `json:"scope"`
+	}
+	if json.Unmarshal(claimsRaw, &claims) != nil {
+		return false
+	}
+	for _, s := range claims.Scope {
+		if s == required {
+			return true
+		}
+	}
+	return false
 }
