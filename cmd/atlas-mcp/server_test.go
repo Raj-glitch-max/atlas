@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -199,4 +200,27 @@ func TestDefectD7_MCPNoEnforcement(t *testing.T) {
 	}
 
 	t.Logf("DEFECT D7 REPRODUCED: atlas_issue and atlas_revoke available by default with no enforcement")
+}
+
+func TestToolInspectValidAndMalformed(t *testing.T) {
+	ts := mockAtlas(t)
+	srv := NewServer(NewClient(ts.URL, ""))
+	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k1","typ":"atlas-record+jws"}`))
+	pl := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"spiffe://domain-a.test/p","scope":["read:orders"]}`))
+	rec := hdr + "." + pl + ".c2lu"
+
+	resps := run(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"atlas_inspect","arguments":{"record":"`+rec+`"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"atlas_inspect","arguments":{"record":"bad-jws"}}}`,
+	)
+	if len(resps) != 2 {
+		t.Fatalf("want 2 responses, got %d", len(resps))
+	}
+	if txt := resultText(t, resps[0]); !strings.Contains(txt, "NOT verified") || !strings.Contains(txt, "read:orders") {
+		t.Fatalf("unexpected inspect output: %s", txt)
+	}
+	rawErr, _ := json.Marshal(resps[1].Result)
+	if !strings.Contains(string(rawErr), `"isError":true`) {
+		t.Fatalf("malformed record should return isError:true, got %s", rawErr)
+	}
 }
