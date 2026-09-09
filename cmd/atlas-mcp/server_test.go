@@ -27,6 +27,15 @@ func mockAtlas(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/revoke", func(w http.ResponseWriter, _ *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"revoked": true, "instance": "abc123"})
 	})
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"ready": true, "revocationR": "2s"})
+	})
+	mux.HandleFunc("/stats", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"issued": 3, "revoked": 1, "trustDomain": "domain-a.test"})
+	})
+	mux.HandleFunc("/bundle", func(w http.ResponseWriter, _ *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"version": 1, "trustDomain": "domain-a.test"})
+	})
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return ts
@@ -245,5 +254,27 @@ func TestToolVerifyRequireScope(t *testing.T) {
 	rawDenied, _ := json.Marshal(resps[1].Result)
 	if !strings.Contains(string(rawDenied), `"isError":true`) || !strings.Contains(string(rawDenied), "Authorized: NO") {
 		t.Fatalf("expected Authorized: NO + isError:true, got %s", rawDenied)
+	}
+}
+
+func TestToolsStatsHealthAndBundle(t *testing.T) {
+	ts := mockAtlas(t)
+	srv := NewServer(NewClient(ts.URL, ""))
+	resps := run(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"atlas_stats","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"atlas_health","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"atlas_bundle","arguments":{}}}`,
+	)
+	if len(resps) != 3 {
+		t.Fatalf("want 3 responses, got %d", len(resps))
+	}
+	if !strings.Contains(resultText(t, resps[0]), `"issued": 3`) {
+		t.Fatalf("unexpected stats output: %s", resultText(t, resps[0]))
+	}
+	if !strings.Contains(resultText(t, resps[1]), `"ready": true`) {
+		t.Fatalf("unexpected health output: %s", resultText(t, resps[1]))
+	}
+	if !strings.Contains(resultText(t, resps[2]), `"trustDomain": "domain-a.test"`) {
+		t.Fatalf("unexpected bundle output: %s", resultText(t, resps[2]))
 	}
 }
