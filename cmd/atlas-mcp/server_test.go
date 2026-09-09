@@ -36,6 +36,9 @@ func mockAtlas(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/bundle", func(w http.ResponseWriter, _ *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"version": 1, "trustDomain": "domain-a.test"})
 	})
+	mux.HandleFunc("/delegations", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"query": r.URL.RawQuery, "delegations": []any{}})
+	})
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
 	return ts
@@ -276,5 +279,20 @@ func TestToolsStatsHealthAndBundle(t *testing.T) {
 	}
 	if !strings.Contains(resultText(t, resps[2]), `"trustDomain": "domain-a.test"`) {
 		t.Fatalf("unexpected bundle output: %s", resultText(t, resps[2]))
+	}
+}
+
+func TestToolDelegationsFilters(t *testing.T) {
+	ts := mockAtlas(t)
+	srv := NewServer(NewClient(ts.URL, ""))
+	resps := run(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"atlas_delegations","arguments":{"revoked":"false","principal":"orders"}}}`,
+	)
+	if len(resps) != 1 {
+		t.Fatalf("want 1 response, got %d", len(resps))
+	}
+	txt := resultText(t, resps[0])
+	if !strings.Contains(txt, "principal=orders") || !strings.Contains(txt, "revoked=false") {
+		t.Fatalf("expected forwarded query parameters, got: %s", txt)
 	}
 }
