@@ -46,14 +46,15 @@ type tool struct {
 	Handler     func(ctx context.Context, c *Client, args json.RawMessage) (string, bool)
 }
 
-// Server holds the tool registry and the Atlas client.
+// Server holds the tool and resource registries and the Atlas client.
 type Server struct {
-	client *Client
-	tools  []tool
+	client    *Client
+	tools     []tool
+	resources []resourceDef
 }
 
 func NewServer(client *Client) *Server {
-	return &Server{client: client, tools: atlasTools()}
+	return &Server{client: client, tools: atlasTools(), resources: atlasResources()}
 }
 
 // Serve runs the stdio JSON-RPC loop until stdin closes.
@@ -106,6 +107,10 @@ func (s *Server) dispatch(req *rpcRequest) (*rpcResponse, bool) {
 		return reply(map[string]any{"tools": s.toolList()}, nil)
 	case "tools/call":
 		return s.callTool(req, reply)
+	case "resources/list":
+		return reply(map[string]any{"resources": s.resourceList()}, nil)
+	case "resources/read":
+		return s.readResource(req, reply)
 	default:
 		return reply(nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method})
 	}
