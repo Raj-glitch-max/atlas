@@ -97,7 +97,24 @@ func (c *Client) Revoke(ctx context.Context, instance string) (json.RawMessage, 
 	return c.call(ctx, http.MethodPost, "/revoke", map[string]string{"instance": instance})
 }
 func (c *Client) Delegations(ctx context.Context) (json.RawMessage, error) {
-	return c.call(ctx, http.MethodGet, "/delegations", nil)
+	return c.DelegationsFiltered(ctx, "", "", "")
+}
+func (c *Client) DelegationsFiltered(ctx context.Context, revoked, principal, delegate string) (json.RawMessage, error) {
+	q := url.Values{}
+	if revoked != "" {
+		q.Set("revoked", revoked)
+	}
+	if principal != "" {
+		q.Set("principal", principal)
+	}
+	if delegate != "" {
+		q.Set("delegate", delegate)
+	}
+	path := "/delegations"
+	if enc := q.Encode(); enc != "" {
+		path += "?" + enc
+	}
+	return c.call(ctx, http.MethodGet, path, nil)
 }
 func (c *Client) Audit(ctx context.Context, limit int) (json.RawMessage, error) {
 	return c.call(ctx, http.MethodGet, fmt.Sprintf("/audit?limit=%d", limit), nil)

@@ -107,10 +107,22 @@ func atlasTools() []tool {
 		},
 		{
 			Name:        "atlas_delegations",
-			Description: "List the delegations issued so far (metadata: principal, delegate, scope, expiry, revoked). Use to inspect current trust relationships.",
-			Schema:      json.RawMessage(`{"type":"object","properties":{}}`),
-			Handler: func(ctx context.Context, c *Client, _ json.RawMessage) (string, bool) {
-				raw, err := c.Delegations(ctx)
+			Description: "List the delegations issued so far (metadata: principal, delegate, scope, expiry, revoked). Optionally filter by revoked ('true'|'false'), principal, or delegate.",
+			Schema: json.RawMessage(`{"type":"object","properties":{
+				"revoked":{"type":"string","description":"optional filter: 'true' or 'false'"},
+				"principal":{"type":"string","description":"optional principal SPIFFE ID substring filter"},
+				"delegate":{"type":"string","description":"optional delegate SPIFFE ID substring filter"}
+			}}`),
+			Handler: func(ctx context.Context, c *Client, args json.RawMessage) (string, bool) {
+				var a struct {
+					Revoked   string `json:"revoked"`
+					Principal string `json:"principal"`
+					Delegate  string `json:"delegate"`
+				}
+				if len(args) > 0 {
+					_ = json.Unmarshal(args, &a)
+				}
+				raw, err := c.DelegationsFiltered(ctx, a.Revoked, a.Principal, a.Delegate)
 				if err != nil {
 					return errText("delegations", err)
 				}
