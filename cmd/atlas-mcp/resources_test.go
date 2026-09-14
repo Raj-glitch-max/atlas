@@ -57,3 +57,20 @@ func TestResourcesListAndRead(t *testing.T) {
 		t.Fatalf("resources/read stats missing issued: %s", sRaw)
 	}
 }
+
+func TestResourcesUnknownURIAndMissingParams(t *testing.T) {
+	ts := mockResourceServer(t)
+	srv := NewServer(NewClient(ts.URL, ""))
+	resps := run(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"atlas://nope"}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{}}`,
+	)
+	if len(resps) != 2 {
+		t.Fatalf("want 2 responses, got %d", len(resps))
+	}
+	for i, r := range resps {
+		if r.Error == nil || r.Error.Code != -32602 {
+			t.Fatalf("resp %d expected -32602 invalid params, got %+v", i, r)
+		}
+	}
+}
