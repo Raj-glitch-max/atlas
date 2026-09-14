@@ -95,9 +95,12 @@ func (s *Server) dispatch(req *rpcRequest) (*rpcResponse, bool) {
 	case "initialize":
 		return reply(map[string]any{
 			"protocolVersion": protocolVersion,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "atlas-mcp", "version": mcpVersion},
-			"instructions":    "Atlas issues and verifies offline-verifiable, attenuable delegation tokens bound to SPIFFE workload identity. Use atlas_issue to create a delegation, atlas_verify to check one, atlas_revoke to revoke by instance id, and atlas_graph/atlas_delegations/atlas_audit to inspect trust state.",
+			"capabilities": map[string]any{
+				"tools":     map[string]any{},
+				"resources": map[string]any{},
+			},
+			"serverInfo":   map[string]any{"name": "atlas-mcp", "version": mcpVersion},
+			"instructions": "Atlas issues and verifies offline-verifiable, attenuable delegation tokens bound to SPIFFE workload identity. Use atlas_issue to create a delegation, atlas_verify to check one, atlas_revoke to revoke by instance id, and atlas_graph/atlas_delegations/atlas_audit to inspect trust state.",
 		}, nil)
 	case "notifications/initialized", "notifications/cancelled":
 		return nil, true
