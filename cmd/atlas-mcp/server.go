@@ -70,7 +70,13 @@ func (s *Server) Serve(in io.Reader, out io.Writer) error {
 		}
 		var req rpcRequest
 		if err := json.Unmarshal(line, &req); err != nil {
-			continue // malformed frame; MCP hosts don't expect a reply to garbage
+			if encErr := enc.Encode(&rpcResponse{
+				JSONRPC: "2.0",
+				Error:   &rpcError{Code: -32700, Message: "parse error: " + err.Error()},
+			}); encErr != nil {
+				return encErr
+			}
+			continue
 		}
 		resp, isNotification := s.dispatch(&req)
 		if isNotification {
