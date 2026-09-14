@@ -46,15 +46,16 @@ type tool struct {
 	Handler     func(ctx context.Context, c *Client, args json.RawMessage) (string, bool)
 }
 
-// Server holds the tool and resource registries and the Atlas client.
+// Server holds the tool, resource, and prompt registries and the Atlas client.
 type Server struct {
 	client    *Client
 	tools     []tool
 	resources []resourceDef
+	prompts   []promptDef
 }
 
 func NewServer(client *Client) *Server {
-	return &Server{client: client, tools: atlasTools(), resources: atlasResources()}
+	return &Server{client: client, tools: atlasTools(), resources: atlasResources(), prompts: atlasPrompts()}
 }
 
 // Serve runs the stdio JSON-RPC loop until stdin closes.
@@ -98,6 +99,7 @@ func (s *Server) dispatch(req *rpcRequest) (*rpcResponse, bool) {
 			"capabilities": map[string]any{
 				"tools":     map[string]any{},
 				"resources": map[string]any{},
+				"prompts":   map[string]any{},
 			},
 			"serverInfo":   map[string]any{"name": "atlas-mcp", "version": mcpVersion},
 			"instructions": "Atlas issues and verifies offline-verifiable, attenuable delegation tokens bound to SPIFFE workload identity. Use atlas_issue to create a delegation, atlas_verify to check one, atlas_revoke to revoke by instance id, and atlas_graph/atlas_delegations/atlas_audit to inspect trust state.",
@@ -114,6 +116,10 @@ func (s *Server) dispatch(req *rpcRequest) (*rpcResponse, bool) {
 		return reply(map[string]any{"resources": s.resourceList()}, nil)
 	case "resources/read":
 		return s.readResource(req, reply)
+	case "prompts/list":
+		return reply(map[string]any{"prompts": s.promptList()}, nil)
+	case "prompts/get":
+		return s.getPrompt(req, reply)
 	default:
 		return reply(nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method})
 	}
