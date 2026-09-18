@@ -15,11 +15,20 @@ up in the site's graph, and a revocation there is observed by the agent's next
 | Tool | Purpose |
 |---|---|
 | `atlas_issue` | Issue an attenuable delegation (principal → delegate, scoped). Returns the signed record + instance id. |
-| `atlas_verify` | Verify a presented record offline. Returns decision, causes, the five-check trace, and latency. |
+| `atlas_verify` | Verify a presented record offline (supports optional `requireScope` authz gate). Returns decision, causes, the five-check trace, and latency. |
+| `atlas_inspect` | Decode a compact JWS record's header and claims locally without verifying. |
 | `atlas_revoke` | Revoke by instance id (signed snapshot; next verify → `RevokedObservable`). |
-| `atlas_delegations` | List issued delegations. |
+| `atlas_delegations` | List issued delegations (filterable by `revoked`, `principal`, `delegate`). |
 | `atlas_graph` | Delegation graph (principal → delegate edges). |
 | `atlas_audit` | Recent issue/verify/revoke events. |
+| `atlas_stats` | Live server counters and revocation snapshot age. |
+| `atlas_health` | Check server liveness and readiness (`/readyz`). |
+| `atlas_bundle` | Export relying-party trust bundle for offline verification. |
+
+## Resources & Prompts
+
+- **Resources (`resources/list`, `resources/read`)**: `atlas://graph`, `atlas://delegations`, `atlas://audit`, `atlas://stats`, `atlas://bundle`
+- **Prompts (`prompts/list`, `prompts/get`)**: `delegate-least-privilege`, `audit-revocations`
 
 ## Run
 
@@ -32,7 +41,9 @@ go build -o atlas-mcp ./cmd/atlas-mcp
 ```
 
 The server base URL comes from `-api` or `$ATLAS_API` (default
-`http://127.0.0.1:8087`). It speaks MCP on stdio — an MCP host launches it.
+`http://127.0.0.1:8087`), bearer token from `-api-key` or `$ATLAS_API_KEY`, and
+optional isolated sandbox session from `-session` or `$ATLAS_SESSION`. It
+speaks MCP on stdio — an MCP host launches it.
 
 ## Register with Claude Code
 
