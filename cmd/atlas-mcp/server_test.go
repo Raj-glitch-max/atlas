@@ -296,3 +296,20 @@ func TestToolDelegationsFilters(t *testing.T) {
 		t.Fatalf("expected forwarded query parameters, got: %s", txt)
 	}
 }
+
+func TestPingAndParseError(t *testing.T) {
+	srv := NewServer(NewClient("http://127.0.0.1:1", ""))
+	resps := run(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"ping"}`,
+		`{not-valid-json`,
+	)
+	if len(resps) != 2 {
+		t.Fatalf("want 2 responses, got %d", len(resps))
+	}
+	if resps[0].Error != nil {
+		t.Fatalf("ping should succeed, got error %+v", resps[0].Error)
+	}
+	if resps[1].Error == nil || resps[1].Error.Code != -32700 {
+		t.Fatalf("malformed JSON expected -32700 parse error, got %+v", resps[1])
+	}
+}
