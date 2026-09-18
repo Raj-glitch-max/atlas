@@ -31,6 +31,9 @@ func atlasTools() []tool {
 				if err := json.Unmarshal(args, &a); err != nil {
 					return errText("issue", err)
 				}
+				if a.Principal == "" || a.Delegate == "" || len(a.Scope) == 0 {
+					return errText("issue", fmt.Errorf("principal, delegate, and non-empty scope are required"))
+				}
 				raw, err := c.Issue(ctx, a)
 				if err != nil {
 					return errText("issue", err)
@@ -57,6 +60,9 @@ func atlasTools() []tool {
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return errText("verify", err)
+				}
+				if strings.TrimSpace(a.Record) == "" {
+					return errText("verify", fmt.Errorf("record is required"))
 				}
 				raw, err := c.Verify(ctx, a.Record)
 				if err != nil {
@@ -97,6 +103,9 @@ func atlasTools() []tool {
 				}
 				if err := json.Unmarshal(args, &a); err != nil {
 					return errText("revoke", err)
+				}
+				if strings.TrimSpace(a.Instance) == "" {
+					return errText("revoke", fmt.Errorf("instance is required"))
 				}
 				raw, err := c.Revoke(ctx, a.Instance)
 				if err != nil {
