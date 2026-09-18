@@ -313,3 +313,21 @@ func TestPingAndParseError(t *testing.T) {
 		t.Fatalf("malformed JSON expected -32700 parse error, got %+v", resps[1])
 	}
 }
+
+func TestToolsMissingRequiredArguments(t *testing.T) {
+	srv := NewServer(NewClient("http://127.0.0.1:1", ""))
+	resps := run(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"atlas_issue","arguments":{"principal":"spiffe://a/p"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"atlas_verify","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"atlas_revoke","arguments":{}}}`,
+	)
+	if len(resps) != 3 {
+		t.Fatalf("want 3 responses, got %d", len(resps))
+	}
+	for i, r := range resps {
+		raw, _ := json.Marshal(r.Result)
+		if !strings.Contains(string(raw), `"isError":true`) {
+			t.Fatalf("resp %d expected isError:true, got %s", i, raw)
+		}
+	}
+}
