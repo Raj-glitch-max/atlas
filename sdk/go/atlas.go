@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -265,4 +266,22 @@ func (c *Client) Graph(ctx context.Context) (map[string]any, error) {
 func (c *Client) Stats(ctx context.Context) (map[string]any, error) {
 	var r map[string]any
 	return r, c.call(ctx, http.MethodGet, "/stats", nil, &r)
+}
+
+// StatsTyped returns the typed metrics summary from GET /stats.
+func (c *Client) StatsTyped(ctx context.Context) (*StatsSummary, error) {
+	var r StatsSummary
+	return &r, c.call(ctx, http.MethodGet, "/stats", nil, &r)
+}
+
+// Bundle exports the relying-party trust bundle from GET /bundle.
+func (c *Client) Bundle(ctx context.Context) (*TrustBundle, error) {
+	var b TrustBundle
+	return &b, c.call(ctx, http.MethodGet, "/bundle", nil, &b)
+}
+
+// DelegationByID fetches a single delegation by instance id.
+func (c *Client) DelegationByID(ctx context.Context, instance string) (*Delegation, error) {
+	var d Delegation
+	return &d, c.call(ctx, http.MethodGet, "/delegations/"+url.PathEscape(instance), nil, &d)
 }
