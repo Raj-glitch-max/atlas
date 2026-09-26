@@ -285,3 +285,15 @@ func (c *Client) DelegationByID(ctx context.Context, instance string) (*Delegati
 	var d Delegation
 	return &d, c.call(ctx, http.MethodGet, "/delegations/"+url.PathEscape(instance), nil, &d)
 }
+
+// Activity returns anonymized cross-session instance activity counts.
+func (c *Client) Activity(ctx context.Context) (*ActivitySummary, error) {
+	var a ActivitySummary
+	return &a, c.call(ctx, http.MethodGet, "/activity", nil, &a)
+}
+
+// CreateSession mints a new isolated sandbox session id from POST /session.
+func (c *Client) CreateSession(ctx context.Context) (*SessionInfo, error) {
+	var s SessionInfo
+	return &s, c.call(ctx, http.MethodPost, "/session", nil, &s)
+}
