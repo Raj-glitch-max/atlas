@@ -41,6 +41,7 @@ const (
 type Error struct {
 	Status  int // HTTP status (0 if the request never completed)
 	Message string
+	Refused bool // true when issuance was refused by policy/attenuation (422)
 }
 
 func (e *Error) Error() string {
@@ -49,6 +50,18 @@ func (e *Error) Error() string {
 	}
 	return "atlas: " + e.Message
 }
+
+// IsUnauthorized reports whether the server rejected credentials (401).
+func (e *Error) IsUnauthorized() bool { return e.Status == http.StatusUnauthorized }
+
+// IsRateLimited reports whether the server rate-limited the request (429).
+func (e *Error) IsRateLimited() bool { return e.Status == http.StatusTooManyRequests }
+
+// IsRefused reports whether issuance was refused by attenuation/policy (422).
+func (e *Error) IsRefused() bool { return e.Status == http.StatusUnprocessableEntity || e.Refused }
+
+// IsNotFound reports whether the requested resource does not exist (404).
+func (e *Error) IsNotFound() bool { return e.Status == http.StatusNotFound }
 
 // Grant is the result of Issue.
 type Grant struct {
@@ -148,12 +161,17 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any) e
 	if resp.StatusCode >= 400 {
 		msg := string(raw)
 		var e struct {
-			Error string `json:"error"`
+			Error   string `json:"error"`
+			Refused bool   `json:"refused"`
 		}
-		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
-			msg = e.Error
+		refused := false
+		if json.Unmarshal(raw, &e) == nil {
+			if e.Error != "" {
+				msg = e.Error
+			}
+			refused = e.Refused
 		}
-		return &Error{Status: resp.StatusCode, Message: msg}
+		return &Error{Status: resp.StatusCode, Message: msg, Refused: refused}
 	}
 	if out != nil && len(raw) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {
