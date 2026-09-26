@@ -89,9 +89,10 @@ type IssueParams struct {
 // Client is a thin HTTP client for the Atlas Server. The zero value is not
 // usable; construct one with New.
 type Client struct {
-	base   string
-	apiKey string
-	http   *http.Client
+	base      string
+	apiKey    string
+	sessionID string
+	http      *http.Client
 }
 
 // Option configures a Client.
@@ -99,6 +100,9 @@ type Option func(*Client)
 
 // WithAPIKey sets the bearer token sent on mutating requests.
 func WithAPIKey(key string) Option { return func(c *Client) { c.apiKey = key } }
+
+// WithSessionID sets the X-Atlas-Session header for isolated sandbox sessions.
+func WithSessionID(id string) Option { return func(c *Client) { c.sessionID = id } }
 
 // WithHTTPClient supplies a custom *http.Client (timeouts, transport, TLS).
 func WithHTTPClient(h *http.Client) Option { return func(c *Client) { c.http = h } }
@@ -131,6 +135,9 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any) e
 	req.Header.Set("Content-Type", "application/json")
 	if c.apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+	if c.sessionID != "" {
+		req.Header.Set("X-Atlas-Session", c.sessionID)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
