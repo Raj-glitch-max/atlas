@@ -30,8 +30,16 @@ res, err := c.Verify(ctx, grant.Record) // res.Decision == atlas.Accept
 err = c.Revoke(ctx, grant.Instance)     // now Verify -> atlas.Reject
 ```
 
-Errors surface as `*atlas.Error` (with a `.Status` for HTTP errors).
-`Health` and `Ready` return a bool and never error.
+Errors surface as `*atlas.Error` (with `.Status`, `.Refused`, and helpers
+`IsUnauthorized()`, `IsRateLimited()`, `IsRefused()`, `IsNotFound()`).
+`Health` and `Ready` return a `bool` and never error.
+
+Additional client options & helpers:
+
+- `WithSessionID(id)` — sends `X-Atlas-Session` for isolated sandbox sessions.
+- `WithRetries(n, baseDelay)` — retries transient 5xx / transport errors (never 4xx).
+- `Bundle(ctx)`, `StatsTyped(ctx)`, `Activity(ctx)`, `DelegationByID(ctx, id)`, `CreateSession(ctx)`.
+- `InspectRecord(rec)` / `RecordGrantsScope(rec, scope)` — local unverified JWS decoding.
 
 ## Verify it
 
