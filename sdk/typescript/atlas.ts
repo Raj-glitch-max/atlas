@@ -77,6 +77,8 @@ export interface IssueParams {
 
 export interface AtlasClientOptions {
   apiKey?: string;
+  /** Optional 32-hex session id sent as X-Atlas-Session for isolated sandbox state. */
+  sessionId?: string;
   /** Request timeout in milliseconds (default 8000). */
   timeoutMs?: number;
 }
@@ -85,11 +87,13 @@ export interface AtlasClientOptions {
 export class AtlasClient {
   private base: string;
   private apiKey: string | undefined;
+  private sessionId: string | undefined;
   private timeoutMs: number;
 
   constructor(baseUrl = "http://127.0.0.1:8087", opts: AtlasClientOptions = {}) {
     this.base = baseUrl.replace(/\/+$/, "");
     this.apiKey = opts.apiKey;
+    this.sessionId = opts.sessionId;
     this.timeoutMs = opts.timeoutMs ?? 8000;
   }
 
@@ -98,6 +102,7 @@ export class AtlasClient {
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (this.apiKey) headers["Authorization"] = "Bearer " + this.apiKey;
+    if (this.sessionId) headers["X-Atlas-Session"] = this.sessionId;
 
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), this.timeoutMs);
