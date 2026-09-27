@@ -174,3 +174,39 @@ func TestClient_SessionAndTypedEndpoints(t *testing.T) {
 		t.Fatalf("DelegationByID failed: %+v err=%v", d, err)
 	}
 }
+
+func TestClient_ErrorPredicates(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/issue":
+			w.WriteHeader(422)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "issuance refused: OverScope", "refused": true})
+		case "/revoke":
+			w.WriteHeader(429)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "rate limit exceeded"})
+		case "/delegations/missing":
+			w.WriteHeader(404)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "not found"})
+		default:
+			w.WriteHeader(401)
+		}
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL)
+	ctx := context.Background()
+
+	_, err := c.Issue(ctx, IssueParams{Principal: "spiffe://a/p", Delegate: "spiffe://b/d", Scope: []string{"admin:all"}})
+	if ae, ok := err.(*Error); !ok || !ae.IsRefused() || !ae.Refused {
+		t.Fatalf("expected refused 422 error, got %+v", err)
+	}
+	err = c.Revoke(ctx, "i1")
+	if ae, ok := err.(*Error); !ok || !ae.IsRateLimited() {
+		t.Fatalf("expected rate-limited 429 error, got %+v", err)
+	}
+	_, err = c.DelegationByID(ctx, "missing")
+	if ae, ok := err.(*Error); !ok || !ae.IsNotFound() {
+		t.Fatalf("expected not-found 404 error, got %+v", err)
+	}
+}
