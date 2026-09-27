@@ -127,3 +127,50 @@ func TestDefectD6_NoOfflineVerifier(t *testing.T) {
 	}
 	t.Logf("DEFECT D6 REPRODUCED: SDK Verify() requires network call, no offline path")
 }
+
+func TestClient_SessionAndTypedEndpoints(t *testing.T) {
+	var seenSession string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenSession = r.Header.Get("X-Atlas-Session")
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/session":
+			_ = json.NewEncoder(w).Encode(map[string]any{"session": "0123456789abcdef0123456789abcdef", "header": "X-Atlas-Session", "idleTTLSecond": 1800})
+		case "/bundle":
+			_ = json.NewEncoder(w).Encode(map[string]any{"version": 1, "trustDomain": "domain-a.test", "keys": map[string]string{"k1": "abc"}})
+		case "/stats":
+			_ = json.NewEncoder(w).Encode(map[string]any{"issued": 4, "revoked": 1, "trustDomain": "domain-a.test", "revocationR": "2s"})
+		case "/activity":
+			_ = json.NewEncoder(w).Encode(map[string]any{"issuedToday": 4, "liveSessions": 2, "trustDomain": "domain-a.test"})
+		case "/delegations/inst-1":
+			_ = json.NewEncoder(w).Encode(map[string]any{"instance": "inst-1", "principal": "spiffe://a/p", "delegate": "spiffe://b/d", "scope": []string{"read:orders"}})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, WithSessionID("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
+	ctx := context.Background()
+
+	sess, err := c.CreateSession(ctx)
+	if err != nil || sess.Session == "" || seenSession != "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" {
+		t.Fatalf("CreateSession failed: sess=%+v err=%v seen=%q", sess, err, seenSession)
+	}
+	b, err := c.Bundle(ctx)
+	if err != nil || b.TrustDomain != "domain-a.test" || b.Keys["k1"] != "abc" {
+		t.Fatalf("Bundle failed: %+v err=%v", b, err)
+	}
+	st, err := c.StatsTyped(ctx)
+	if err != nil || st.Issued != 4 || st.RevocationR != "2s" {
+		t.Fatalf("StatsTyped failed: %+v err=%v", st, err)
+	}
+	act, err := c.Activity(ctx)
+	if err != nil || act.LiveSessions != 2 {
+		t.Fatalf("Activity failed: %+v err=%v", act, err)
+	}
+	d, err := c.DelegationByID(ctx, "inst-1")
+	if err != nil || d.Instance != "inst-1" {
+		t.Fatalf("DelegationByID failed: %+v err=%v", d, err)
+	}
+}
