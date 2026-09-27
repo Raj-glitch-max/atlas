@@ -103,10 +103,12 @@ type IssueParams struct {
 // Client is a thin HTTP client for the Atlas Server. The zero value is not
 // usable; construct one with New.
 type Client struct {
-	base      string
-	apiKey    string
-	sessionID string
-	http      *http.Client
+	base       string
+	apiKey     string
+	sessionID  string
+	retries    int
+	retryDelay time.Duration
+	http       *http.Client
 }
 
 // Option configures a Client.
@@ -117,6 +119,21 @@ func WithAPIKey(key string) Option { return func(c *Client) { c.apiKey = key } }
 
 // WithSessionID sets the X-Atlas-Session header for isolated sandbox sessions.
 func WithSessionID(id string) Option { return func(c *Client) { c.sessionID = id } }
+
+// WithRetries enables bounded retries on transient network or 5xx server
+// errors. Client errors (4xx) are never retried.
+func WithRetries(maxRetries int, baseDelay time.Duration) Option {
+	return func(c *Client) {
+		if maxRetries < 0 {
+			maxRetries = 0
+		}
+		if baseDelay <= 0 {
+			baseDelay = 50 * time.Millisecond
+		}
+		c.retries = maxRetries
+		c.retryDelay = baseDelay
+	}
+}
 
 // WithHTTPClient supplies a custom *http.Client (timeouts, transport, TLS).
 func WithHTTPClient(h *http.Client) Option { return func(c *Client) { c.http = h } }
@@ -134,13 +151,46 @@ func New(baseURL string, opts ...Option) *Client {
 }
 
 func (c *Client) call(ctx context.Context, method, path string, body, out any) error {
-	var rdr io.Reader
+	var payload []byte
 	if body != nil {
-		raw, err := json.Marshal(body)
+		var err error
+		payload, err = json.Marshal(body)
 		if err != nil {
 			return &Error{Message: "encode request: " + err.Error()}
 		}
-		rdr = bytes.NewReader(raw)
+	}
+	attempts := 1 + c.retries
+	var lastErr error
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			delay := c.retryDelay << (attempt - 1)
+			t := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return &Error{Message: ctx.Err().Error()}
+			case <-t.C:
+			}
+		}
+		err := c.doOnce(ctx, method, path, payload, out)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if ae, ok := err.(*Error); ok && ae.Status >= 400 && ae.Status < 500 {
+			return err // never retry 4xx
+		}
+		if ctx.Err() != nil {
+			return err
+		}
+	}
+	return lastErr
+}
+
+func (c *Client) doOnce(ctx context.Context, method, path string, payload []byte, out any) error {
+	var rdr io.Reader
+	if payload != nil {
+		rdr = bytes.NewReader(payload)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, rdr)
 	if err != nil {
