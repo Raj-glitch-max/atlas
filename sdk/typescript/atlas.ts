@@ -75,6 +75,88 @@ export interface IssueParams {
   ttlSeconds?: number;
 }
 
+export interface Delegation {
+  instance: string;
+  principal: string;
+  delegate: string;
+  scope: string[];
+  issuedAt: string;
+  expiresAt: string;
+  revoked: boolean;
+}
+
+export interface AuditEvent {
+  time: string;
+  type: string;
+  principal?: string;
+  delegate?: string;
+  instance?: string;
+  decision?: string;
+  detail?: string;
+}
+
+export interface GraphNode {
+  id: string;
+}
+
+export interface GraphEdge {
+  from: string;
+  to: string;
+  instance: string;
+  scope: string[];
+  revoked: boolean;
+}
+
+export interface Graph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface StatsSummary {
+  issued: number;
+  revoked: number;
+  verified: number;
+  accept: number;
+  reject: number;
+  inconclusive: number;
+  delegations: number;
+  snapshotAgeSecond: number;
+  trustDomain: string;
+  revocationR: string;
+}
+
+export interface TrustBundle {
+  version: number;
+  trustDomain: string;
+  keys: Record<string, string>;
+  revocation: {
+    listId: string;
+    asOf: string;
+    revoked: string[];
+    sig: string;
+  };
+  exportedAt: string;
+}
+
+export interface ActivitySummary {
+  issuedToday: number;
+  verifiedToday: number;
+  revokedToday: number;
+  issuedLastHour: number;
+  verifiedLastHour: number;
+  revocationsLastHour: number;
+  liveSessions: number;
+  trustDomain: string;
+  asOf: string;
+}
+
+export interface SessionInfo {
+  session: string;
+  header: string;
+  idleTTLSecond: number;
+  note: string;
+}
+
 export interface AtlasClientOptions {
   apiKey?: string;
   /** Optional 32-hex session id sent as X-Atlas-Session for isolated sandbox state. */
