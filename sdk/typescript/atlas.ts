@@ -259,21 +259,44 @@ export class AtlasClient {
     await this.call("POST", "/revoke", { instance });
   }
 
-  async delegations(): Promise<Record<string, unknown>[]> {
-    const r = await this.call<{ delegations?: Record<string, unknown>[] }>("GET", "/delegations");
+  async delegations(filter?: { revoked?: boolean; principal?: string; delegate?: string }): Promise<Delegation[]> {
+    const q = new URLSearchParams();
+    if (filter?.revoked !== undefined) q.set("revoked", String(filter.revoked));
+    if (filter?.principal) q.set("principal", filter.principal);
+    if (filter?.delegate) q.set("delegate", filter.delegate);
+    const qs = q.toString();
+    const r = await this.call<{ delegations?: Delegation[] }>("GET", qs ? `/delegations?${qs}` : "/delegations");
     return r.delegations ?? [];
   }
 
-  async audit(limit = 50): Promise<Record<string, unknown>[]> {
-    const r = await this.call<{ events?: Record<string, unknown>[] }>("GET", `/audit?limit=${limit}`);
+  delegation(instance: string): Promise<Delegation> {
+    return this.call<Delegation>("GET", `/delegations/${encodeURIComponent(instance)}`);
+  }
+
+  async audit(limit = 50, eventType?: string): Promise<AuditEvent[]> {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (eventType) q.set("type", eventType);
+    const r = await this.call<{ events?: AuditEvent[] }>("GET", `/audit?${q.toString()}`);
     return r.events ?? [];
   }
 
-  graph(): Promise<Record<string, unknown>> {
-    return this.call("GET", "/graph");
+  graph(): Promise<Graph> {
+    return this.call<Graph>("GET", "/graph");
   }
 
-  stats(): Promise<Record<string, unknown>> {
-    return this.call("GET", "/stats");
+  stats(): Promise<StatsSummary> {
+    return this.call<StatsSummary>("GET", "/stats");
+  }
+
+  bundle(): Promise<TrustBundle> {
+    return this.call<TrustBundle>("GET", "/bundle");
+  }
+
+  activity(): Promise<ActivitySummary> {
+    return this.call<ActivitySummary>("GET", "/activity");
+  }
+
+  createSession(): Promise<SessionInfo> {
+    return this.call<SessionInfo>("POST", "/session");
   }
 }

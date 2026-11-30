@@ -176,7 +176,7 @@ func TestOfflineTamperedBundleRefused(t *testing.T) {
 
 func TestOfflineVerifyJSONAcceptRejectStale(t *testing.T) {
 	// Accept with scope gate
-	path, rec := buildBundle(t, false, time.Now())
+	path, rec := buildBundle(t, false, time.Now().Truncate(time.Millisecond))
 	var out bytes.Buffer
 	if code := run([]string{"verify", "--offline", "--bundle", path, "--max-staleness", "10m", "--require-scope", "read:orders", "--json", rec}, &out); code != exitOK {
 		t.Fatalf("offline --json accept exit=%d out=%s", code, out.String())
@@ -197,7 +197,7 @@ func TestOfflineVerifyJSONAcceptRejectStale(t *testing.T) {
 	}
 
 	// Revoked → reject
-	pathRev, recRev := buildBundle(t, true, time.Now())
+	pathRev, recRev := buildBundle(t, true, time.Now().Truncate(time.Millisecond))
 	out.Reset()
 	if code := run([]string{"verify", "--offline", "--bundle", pathRev, "--max-staleness", "10m", "--json", recRev}, &out); code != exitNonPass {
 		t.Fatalf("offline --json revoked exit=%d", code)
@@ -210,7 +210,7 @@ func TestOfflineVerifyJSONAcceptRejectStale(t *testing.T) {
 	}
 
 	// Stale snapshot → inconclusive
-	pathStale, recStale := buildBundle(t, false, time.Now().Add(-10*time.Second))
+	pathStale, recStale := buildBundle(t, false, time.Now().Add(-10*time.Second).Truncate(time.Millisecond))
 	out.Reset()
 	if code := run([]string{"verify", "--offline", "--bundle", pathStale, "--max-staleness", "1s", "--json", recStale}, &out); code != exitNonPass {
 		t.Fatalf("offline --json stale exit=%d", code)

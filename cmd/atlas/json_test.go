@@ -288,7 +288,7 @@ func TestDoctorJSONAndBundleValidation(t *testing.T) {
 	}
 
 	// Valid fresh bundle
-	path, _ := buildBundle(t, false, time.Now())
+	path, _ := buildBundle(t, false, time.Now().Truncate(time.Millisecond))
 	out.Reset()
 	if code := run([]string{"doctor", "--json", "--bundle", path, "--max-staleness", "5m"}, &out); code != exitOK {
 		t.Fatalf("doctor --bundle valid exit=%d out=%s", code, out.String())
@@ -303,7 +303,7 @@ func TestDoctorJSONAndBundleValidation(t *testing.T) {
 	}
 
 	// Stale bundle exits non-zero
-	stalePath, _ := buildBundle(t, false, time.Now().Add(-30*time.Second))
+	stalePath, _ := buildBundle(t, false, time.Now().Add(-30*time.Second).Truncate(time.Millisecond))
 	out.Reset()
 	if code := run([]string{"doctor", "--json", "--bundle", stalePath, "--max-staleness", "1s"}, &out); code != exitError {
 		t.Fatalf("doctor --bundle stale expected exit %d, got %d", exitError, code)

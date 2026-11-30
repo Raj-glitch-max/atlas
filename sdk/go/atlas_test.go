@@ -241,32 +241,3 @@ func TestClient_RetriesTransient5xxOnly(t *testing.T) {
 		t.Fatalf("401 must never be retried, got %d attempts", attempts401.Load())
 	}
 }
-
-func TestClient_RetriesTransient5xxOnly(t *testing.T) {
-	var attempts503, attempts401 atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/stats":
-			if attempts503.Add(1) < 3 {
-				w.WriteHeader(503)
-				return
-			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"issued": 7})
-		case "/revoke":
-			attempts401.Add(1)
-			w.WriteHeader(401)
-		}
-	}))
-	defer srv.Close()
-
-	c := New(srv.URL, WithRetries(3, time.Millisecond))
-	st, err := c.StatsTyped(context.Background())
-	if err != nil || st.Issued != 7 || attempts503.Load() != 3 {
-		t.Fatalf("expected success on 3rd attempt, got st=%+v err=%v attempts=%d", st, err, attempts503.Load())
-	}
-
-	_ = c.Revoke(context.Background(), "i1")
-	if attempts401.Load() != 1 {
-		t.Fatalf("401 must never be retried, got %d attempts", attempts401.Load())
-	}
-}
