@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Atlas — let your AI agents delegate work, safely</title>
+<title>Atlas — Scoped delegation for AI agents</title>
 <meta name="description" content="Atlas is the software you use when one AI agent needs to safely authorize another. Scoped, expiring, revocable capabilities — verifiable offline, no shared secrets, no live auth server."/>
-<meta name="theme-color" content="#07080A"/>
+<meta name="theme-color" content="#07090d"/>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/Geist.woff2" crossorigin/>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/GeistMono.woff2" crossorigin/>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237DD3FC' stroke-width='1.6'><path d='M12 2 3 6v6c0 5 3.8 8.4 9 10 5.2-1.6 9-5 9-10V6l-9-4Z'/><path d='M8.5 12 11 14.5l4.5-5.5'/></svg>"/>
@@ -14,21 +14,23 @@
 
 <!-- nav -->
 <nav class="nav" id="nav">
-  <a class="brand" href="#top">
-    <span class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 3 6v6c0 5 3.8 8.4 9 10 5.2-1.6 9-5 9-10V6l-9-4Z"/><path d="M8.5 12 11 14.5l4.5-5.5"/></svg></span>
-    <span class="wm">ATLAS</span>
-  </a>
-  <div class="links">
-    <a href="#what">Why</a>
-    <a href="#workflows">Agents</a>
-    <a href="#verify">Verify</a>
-    <a href="#partition">Offline</a>
-    <a href="#perf">Speed</a>
-    <a href="/console.html">Console</a>
+  <div class="nav-inner">
+    <a class="brand" href="#top">
+      <span class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 2 3 6v6c0 5 3.8 8.4 9 10 5.2-1.6 9-5 9-10V6l-9-4Z"/><path d="M8.5 12 11 14.5l4.5-5.5"/></svg></span>
+      <span class="wm">ATLAS</span>
+    </a>
+    <div class="links">
+      <a href="#what">Why</a>
+      <a href="#workflows">Agents</a>
+      <a href="#verify">Verify</a>
+      <a href="#partition">Offline</a>
+      <a href="#perf">Speed</a>
+      <a href="/console.html">Console</a>
+    </div>
+    <span class="sp"></span>
+    <a class="cta-btn primary sm" href="/console.html">Try Live Sandbox →</a>
+    <button class="mbtn" id="mbtn" aria-label="Menu" aria-expanded="false" aria-controls="mnav"><span></span><span></span></button>
   </div>
-  <span class="sp"></span>
-  <a class="pill sm" href="/console.html">Try Live Sandbox →</a>
-  <button class="mbtn" id="mbtn" aria-label="Menu" aria-expanded="false" aria-controls="mnav"><span></span><span></span></button>
 </nav>
 
 <!-- mobile nav overlay -->
@@ -41,69 +43,146 @@
     <a class="ml" href="#perf"><span class="no">05</span>Speed</a>
     <a class="ml" href="/console.html"><span class="no">06</span>Console</a>
   </nav>
-  <a class="pill" href="/console.html">Try Live Sandbox →</a>
+  <a class="cta-btn primary" href="/console.html">Try Live Sandbox →</a>
 </div>
 
 <!-- ============ HERO ============ -->
 <header class="hero" id="top">
-  <div class="hero-grid" aria-hidden="true"></div>
-  <div class="wrap">
-    <div class="hero-layout">
-      <div class="hero-left">
-        <span class="hero-badge mono">Offline ES256 · SPIFFE · MCP · Go</span>
-        <h1 class="h-display">Let your AI agents<br/>delegate work — <em>safely</em>.</h1>
-        <p class="lede">Hand off a scoped, expiring, revocable capability instead of a shared secret. Receiving services verify locally in microseconds — even when the issuer is unreachable.</p>
-        <div class="cta">
-          <a class="pill" href="/console.html">Try Live Sandbox →</a>
-          <a class="ghost" href="https://github.com/Raj-glitch-max/atlas" target="_blank" rel="noopener">GitHub</a>
-        </div>
-        <div class="quickstart" aria-label="Quickstart CLI">
-          <div class="qs-head">
-            <span class="mono">quickstart · 3 commands</span>
-            <button class="qs-copy" id="copyQuickstart" type="button">Copy</button>
+  <canvas id="hero-mesh" aria-hidden="true"></canvas>
+  <div class="hero-scrim" aria-hidden="true"></div>
+
+  <div class="hero-stage">
+    <div class="wrap">
+      <div class="hero-layout">
+        <div class="hero-left">
+          <span class="hero-badge mono"><span class="pulse-dot" aria-hidden="true"></span>Offline ES256 · SPIFFE · MCP · Go</span>
+          <h1 class="h-display">Scoped delegation<br/>for <em>AI agents.</em></h1>
+          <p class="lede">Hand off a scoped, expiring, revocable capability instead of a shared secret. Receiving services verify locally in microseconds — even when the issuer is unreachable.</p>
+          <div class="cta">
+            <a class="cta-btn primary" href="/console.html">Try Live Sandbox →</a>
+            <a class="cta-btn secondary" href="https://github.com/Raj-glitch-max/atlas" target="_blank" rel="noopener">View on GitHub</a>
           </div>
-          <pre class="qs-code" id="quickstartCode">git clone https://github.com/Raj-glitch-max/atlas &amp;&amp; cd atlas
-go run ./cmd/atlas-server -sandbox
-bash examples/unforgettable.sh</pre>
+          <div class="quickstart" aria-label="Quickstart CLI">
+            <div class="qs-head">
+              <span class="mono">quickstart · bash</span>
+              <button class="qs-copy" id="copyQuickstart" type="button">Copy</button>
+            </div>
+            <div class="qs-code mono" id="quickstartCode">
+              <div class="qs-line"><span class="cmd">git</span> <span class="arg">clone https://github.com/Raj-glitch-max/atlas &amp;&amp; cd atlas</span></div>
+              <div class="qs-line"><span class="cmd">go</span> <span class="arg">run ./cmd/atlas-server</span> <span class="flg">-sandbox</span></div>
+              <div class="qs-line"><span class="cmd">go</span> <span class="arg">run ./cmd/atlas verify</span> <span class="flg">--offline --bundle ./trust-bundle.json</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="engine-card" id="engineCard" role="region" aria-label="Live Delegation Engine">
+            <div class="eng-head">
+              <div class="eng-status mono">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span>atlas-engine · offline verifier</span>
+              </div>
+              <div class="eng-controls">
+                <div class="cap-pills" role="group" aria-label="Verification scenario">
+                  <button type="button" class="cap-pill active" data-cap-state="valid" aria-pressed="true">Valid</button>
+                  <button type="button" class="cap-pill" data-cap-state="tampered" aria-pressed="false">Tampered</button>
+                  <button type="button" class="cap-pill" data-cap-state="revoked" aria-pressed="false">Revoked</button>
+                </div>
+                <button type="button" class="kill-btn mono" id="killIssuerBtn" aria-pressed="false">Kill Issuer Net</button>
+              </div>
+            </div>
+
+            <div class="eng-topo">
+              <svg class="topo-svg" id="topoSvg" viewBox="0 0 540 124" role="img" aria-label="Delegation topology: Authority grants capability to Delegate; Verifier verifies offline with zero issuer egress">
+                <!-- Control wire: AUTHORITY <-> VERIFIER -->
+                <path id="issuerWire" class="topo-wire ctrl" d="M 88 46 Q 270 6 452 46" fill="none"/>
+                <g id="partBadge" class="part-badge" opacity="0">
+                  <rect x="201" y="6" width="138" height="20" rx="4" fill="#180d12" stroke="#fb7185" stroke-width="1"/>
+                  <text x="270" y="19" text-anchor="middle" fill="#fb7185" font-family="Geist Mono, monospace" font-size="9.5" font-weight="600">PARTITIONED · 0 EGRESS</text>
+                </g>
+
+                <!-- Delegation path: AUTHORITY -> DELEGATE -> VERIFIER -->
+                <line class="topo-wire grant" x1="126" y1="68" x2="210" y2="68"/>
+                <line id="verifyWire" class="topo-wire verify" x1="330" y1="68" x2="414" y2="68"/>
+
+                <!-- Animated JWS packet dot -->
+                <circle id="jwsPacket" cx="330" cy="68" r="4.5" fill="#38bdf8"/>
+                <circle id="jwsPacketHalo" cx="330" cy="68" r="10" fill="rgba(56,189,248,0.24)"/>
+
+                <!-- Node 1: AUTHORITY -->
+                <g transform="translate(22,42)">
+                  <rect width="104" height="52" rx="7" fill="#07090d" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+                  <text x="52" y="24" text-anchor="middle" fill="#f8fafc" font-family="Geist Mono, monospace" font-size="10.5" font-weight="600">AUTHORITY</text>
+                  <text x="52" y="39" text-anchor="middle" fill="#64748b" font-family="Geist Mono, monospace" font-size="9">domain-a.test</text>
+                </g>
+
+                <!-- Node 2: DELEGATE -->
+                <g transform="translate(210,42)">
+                  <rect width="120" height="52" rx="7" fill="#07090d" stroke="rgba(56,189,248,0.34)" stroke-width="1"/>
+                  <text x="60" y="24" text-anchor="middle" fill="#7dd3fc" font-family="Geist Mono, monospace" font-size="10.5" font-weight="600">DELEGATE</text>
+                  <text x="60" y="39" text-anchor="middle" fill="#94a3b8" font-family="Geist Mono, monospace" font-size="9">booking-worker</text>
+                </g>
+
+                <!-- Node 3: VERIFIER -->
+                <g transform="translate(414,42)">
+                  <rect id="verifierBox" width="104" height="52" rx="7" fill="#07090d" stroke="rgba(52,211,153,0.42)" stroke-width="1"/>
+                  <text x="52" y="24" text-anchor="middle" fill="#f8fafc" font-family="Geist Mono, monospace" font-size="10.5" font-weight="600">VERIFIER</text>
+                  <text x="52" y="39" text-anchor="middle" fill="#34d399" id="verifierSub" font-family="Geist Mono, monospace" font-size="9">orders-svc · local</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="eng-body mono">
+              <div class="eng-token-strip">
+                <div class="eng-token-top">
+                  <span class="cap-key">ES256 · <span id="capTokenId">inst_9f2a4c</span></span>
+                  <span class="cap-scopes"><code>orders:read</code> <code>refunds:create</code></span>
+                  <span class="cap-ttl">TTL <strong id="capTtl">120.0s</strong></span>
+                </div>
+                <div class="cap-token">eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJzcGlmZmU6Ly9kb21haW4tYS50ZXN0…<span class="jws-byte" id="jwsByte">a9f3</span>c40e</div>
+              </div>
+
+              <div class="cap-checks" id="capChecks">
+                <div class="cap-chk pass" data-chk="sig">
+                  <span class="chk-ic" aria-hidden="true">✓</span>
+                  <span class="chk-nm">ES256 signature</span>
+                  <span class="chk-st">valid</span>
+                </div>
+                <div class="cap-chk pass" data-chk="scope">
+                  <span class="chk-ic" aria-hidden="true">✓</span>
+                  <span class="chk-nm">Capability scope</span>
+                  <span class="chk-st">matched</span>
+                </div>
+                <div class="cap-chk pass" data-chk="expiry">
+                  <span class="chk-ic" aria-hidden="true">✓</span>
+                  <span class="chk-nm">Expiry window</span>
+                  <span class="chk-st">120.0s TTL</span>
+                </div>
+                <div class="cap-chk pass" data-chk="rev">
+                  <span class="chk-ic" aria-hidden="true">✓</span>
+                  <span class="chk-nm">Revocation snapshot</span>
+                  <span class="chk-st">clear</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-verdict pass mono" id="capVerdict" aria-live="polite">
+              <span class="cap-vdot" aria-hidden="true"></span>
+              <span id="capVerdictText">PASS · verified offline in 38 µs</span>
+            </div>
+          </div>
         </div>
       </div>
+    </div>
+  </div>
 
-      <div class="hero-right">
-        <div class="cap-card" role="region" aria-label="Capability Verification Card">
-          <div class="cap-head">
-            <span class="cap-title mono">CAPABILITY VERIFICATION</span>
-            <div class="cap-pills" role="group" aria-label="Verification state">
-              <button type="button" class="cap-pill active" data-cap-state="valid" aria-pressed="true">Valid</button>
-              <button type="button" class="cap-pill" data-cap-state="tampered" aria-pressed="false">Tampered</button>
-              <button type="button" class="cap-pill" data-cap-state="revoked" aria-pressed="false">Revoked</button>
-            </div>
-          </div>
-
-          <div class="cap-body mono">
-            <div class="cap-row">
-              <span class="cap-key">Principal</span>
-              <span class="cap-val">spiffe://domain-a.test/workload/payments-api</span>
-            </div>
-            <div class="cap-row">
-              <span class="cap-key">Delegate</span>
-              <span class="cap-val">spiffe://domain-b.test/agent/booking-worker</span>
-            </div>
-            <div class="cap-row">
-              <span class="cap-key">Scope</span>
-              <span class="cap-val cap-scopes"><code>orders:read</code> <code>refunds:create</code></span>
-            </div>
-            <div class="cap-meta">
-              <div><span class="cap-key">Alg</span><span class="cap-val">ES256</span></div>
-              <div><span class="cap-key">TTL</span><span class="cap-val">120s</span></div>
-              <div><span class="cap-key">Network</span><span class="cap-val cap-offline">OFFLINE</span></div>
-            </div>
-          </div>
-
-          <div class="cap-verdict pass mono" id="capVerdict" aria-live="polite">
-            <span class="cap-vdot" aria-hidden="true"></span>
-            <span id="capVerdictText">PASS — signature + scope verified offline</span>
-          </div>
-        </div>
+  <div class="telemetry-bar">
+    <div class="wrap">
+      <div class="telemetry-grid">
+        <div class="tel-item"><span class="tel-k mono">ES256 · JWS</span><span class="tel-v">Cryptographic capability tokens</span></div>
+        <div class="tel-item"><span class="tel-k mono">45 / 45 Vectors</span><span class="tel-v">Adversarial conformance suite</span></div>
+        <div class="tel-item"><span class="tel-k mono">0 Network Calls</span><span class="tel-v">Fail-closed local verification</span></div>
+        <div class="tel-item"><span class="tel-k mono">Go · Python · TS · MCP</span><span class="tel-v">Native SDKs &amp; protocol server</span></div>
       </div>
     </div>
   </div>
@@ -274,8 +353,8 @@ result      <span class="k">45 / 45 pass</span>  <span class="c"># a differentia
     <div class="eyebrow reveal" style="justify-content:center"><span class="ln"></span>The short way<span class="ln" style="background:linear-gradient(270deg,var(--accent),transparent)"></span></div>
     <h2 class="h-2 reveal d1" style="margin-top:20px">Trust that survives the network.</h2>
     <div class="cta reveal d2">
-      <a class="pill" href="/console.html">Try Live Sandbox →</a>
-      <a class="ghost" href="https://github.com/Raj-glitch-max/atlas/blob/main/docs/architecture/SYSTEM_ARCHITECTURE.md" target="_blank" rel="noopener">Read Architecture Docs</a>
+      <a class="cta-btn primary" href="/console.html">Try Live Sandbox →</a>
+      <a class="cta-btn secondary" href="https://github.com/Raj-glitch-max/atlas/blob/main/docs/architecture/SYSTEM_ARCHITECTURE.md" target="_blank" rel="noopener">Read Architecture Docs</a>
     </div>
   </div>
 </section>
