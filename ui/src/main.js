@@ -80,6 +80,43 @@ function initMobileNav() {
   addEventListener("resize", () => { if (innerWidth > 820) close(); });
 }
 
+/* ---------- hero capability verification card ---------- */
+const CAP_STATES = {
+  valid: {
+    cls: "pass",
+    text: "PASS — signature + scope verified offline",
+  },
+  tampered: {
+    cls: "reject",
+    text: "REJECT — signature mismatch",
+  },
+  revoked: {
+    cls: "reject",
+    text: "REJECT — revoked in snapshot",
+  },
+};
+
+function initHeroCard() {
+  const pills = $$("[data-cap-state]");
+  const verdict = $("#capVerdict");
+  const verdictText = $("#capVerdictText");
+  if (!pills.length || !verdict || !verdictText) return;
+
+  pills.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const state = CAP_STATES[btn.dataset.capState];
+      if (!state) return;
+      pills.forEach((p) => {
+        const active = p === btn;
+        p.classList.toggle("active", active);
+        p.setAttribute("aria-pressed", String(active));
+      });
+      verdict.className = `cap-verdict ${state.cls} mono`;
+      verdictText.textContent = state.text;
+    });
+  });
+}
+
 /* ---------- copy quickstart ---------- */
 function initCopyQuickstart() {
   const btn = $("#copyQuickstart");
@@ -141,6 +178,7 @@ function init() {
   initVerify();
   initNav();
   initMobileNav();
+  initHeroCard();
   initCopyQuickstart();
   initReveals();
   probeServer();

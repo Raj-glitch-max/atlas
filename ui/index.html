@@ -48,21 +48,63 @@
 <header class="hero" id="top">
   <div class="hero-grid" aria-hidden="true"></div>
   <div class="wrap">
-    <span class="chip"><span class="tag">Offline ES256 · SPIFFE · MCP · Go</span> scoped capabilities for multi‑agent systems</span>
-    <h1 class="h-display">Let your AI agents<br/>delegate work — <em>safely</em>.</h1>
-    <p class="lede">When one agent needs another to act with its authority, hand off a scoped, expiring, revocable capability — not a secret. The receiving service verifies it in microseconds, even when the network to the issuer is gone.</p>
-    <div class="cta">
-      <a class="pill" href="/console.html">Try Live Sandbox →</a>
-      <a class="ghost" href="https://github.com/Raj-glitch-max/atlas#readme" target="_blank" rel="noopener">GitHub / Docs</a>
-    </div>
-    <div class="quickstart" aria-label="Quickstart CLI">
-      <div class="qs-head">
-        <span class="mono">quickstart · 3 commands</span>
-        <button class="qs-copy" id="copyQuickstart" type="button">Copy</button>
-      </div>
-      <pre class="qs-code" id="quickstartCode">git clone https://github.com/Raj-glitch-max/atlas &amp;&amp; cd atlas
+    <div class="hero-layout">
+      <div class="hero-left">
+        <span class="hero-badge mono">Offline ES256 · SPIFFE · MCP · Go</span>
+        <h1 class="h-display">Let your AI agents<br/>delegate work — <em>safely</em>.</h1>
+        <p class="lede">Hand off a scoped, expiring, revocable capability instead of a shared secret. Receiving services verify locally in microseconds — even when the issuer is unreachable.</p>
+        <div class="cta">
+          <a class="pill" href="/console.html">Try Live Sandbox →</a>
+          <a class="ghost" href="https://github.com/Raj-glitch-max/atlas" target="_blank" rel="noopener">GitHub</a>
+        </div>
+        <div class="quickstart" aria-label="Quickstart CLI">
+          <div class="qs-head">
+            <span class="mono">quickstart · 3 commands</span>
+            <button class="qs-copy" id="copyQuickstart" type="button">Copy</button>
+          </div>
+          <pre class="qs-code" id="quickstartCode">git clone https://github.com/Raj-glitch-max/atlas &amp;&amp; cd atlas
 go run ./cmd/atlas-server -sandbox
 bash examples/unforgettable.sh</pre>
+        </div>
+      </div>
+
+      <div class="hero-right">
+        <div class="cap-card" role="region" aria-label="Capability Verification Card">
+          <div class="cap-head">
+            <span class="cap-title mono">CAPABILITY VERIFICATION</span>
+            <div class="cap-pills" role="group" aria-label="Verification state">
+              <button type="button" class="cap-pill active" data-cap-state="valid" aria-pressed="true">Valid</button>
+              <button type="button" class="cap-pill" data-cap-state="tampered" aria-pressed="false">Tampered</button>
+              <button type="button" class="cap-pill" data-cap-state="revoked" aria-pressed="false">Revoked</button>
+            </div>
+          </div>
+
+          <div class="cap-body mono">
+            <div class="cap-row">
+              <span class="cap-key">Principal</span>
+              <span class="cap-val">spiffe://domain-a.test/workload/payments-api</span>
+            </div>
+            <div class="cap-row">
+              <span class="cap-key">Delegate</span>
+              <span class="cap-val">spiffe://domain-b.test/agent/booking-worker</span>
+            </div>
+            <div class="cap-row">
+              <span class="cap-key">Scope</span>
+              <span class="cap-val cap-scopes"><code>orders:read</code> <code>refunds:create</code></span>
+            </div>
+            <div class="cap-meta">
+              <div><span class="cap-key">Alg</span><span class="cap-val">ES256</span></div>
+              <div><span class="cap-key">TTL</span><span class="cap-val">120s</span></div>
+              <div><span class="cap-key">Network</span><span class="cap-val cap-offline">OFFLINE</span></div>
+            </div>
+          </div>
+
+          <div class="cap-verdict pass mono" id="capVerdict" aria-live="polite">
+            <span class="cap-vdot" aria-hidden="true"></span>
+            <span id="capVerdictText">PASS — signature + scope verified offline</span>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </header>
