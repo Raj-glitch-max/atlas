@@ -23,6 +23,7 @@ over HTTP using only the standard library.
 from __future__ import annotations
 
 import json
+import os
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -87,10 +88,11 @@ class VerifyResult:
 class AtlasClient:
     """A thin HTTP client for the Atlas Server."""
 
-    def __init__(self, base_url: str = "http://127.0.0.1:8087",
+    def __init__(self, base_url: str | None = None,
                  api_key: str | None = None, timeout: float = 8.0) -> None:
-        self.base = base_url.rstrip("/")
-        self.api_key = api_key
+        url = base_url or os.getenv("ATLAS_API") or "http://127.0.0.1:8087"
+        self.base = url.rstrip("/")
+        self.api_key = api_key if api_key is not None else os.getenv("ATLAS_API_KEY")
         self.timeout = timeout
 
     # -- core --

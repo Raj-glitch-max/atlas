@@ -14,11 +14,12 @@ new.
 **Do not open a public issue, pull request, or discussion for a suspected
 vulnerability.** Public disclosure before a fix puts every user at risk.
 
-Report privately, by either channel:
+Report privately via **GitHub Private Security Advisories** (preferred):
+<https://github.com/Raj-glitch-max/atlas/security/advisories/new>.
 
-- **GitHub Security Advisory** (preferred): open a private report at
-  <https://github.com/Raj-glitch-max/atlas/security/advisories/new>.
-- **Email**: <rpdinkar92260@gmail.com> with subject line `ATLAS SECURITY`.
+For out-of-band contact, a dedicated project security email (`security@atlas-project.example`,
+to be updated upon domain launch) will also be published here; until then, use
+GitHub Private Security Advisories exclusively.
 
 Please include, as far as you can:
 

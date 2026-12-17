@@ -10,11 +10,11 @@ Thumbs.db
 *~
 *.tmp
 
-# ── Stack-agnostic build artifacts knowingly ignored ─────────────────────────
-# Kept broad so this file stays valid regardless of the stack chosen after the
-# C4 spike. Prune to the selected stack once one is chosen.
+# ── Build & tool artifacts ───────────────────────────────────────────────────
 node_modules/
+ui/node_modules/
 dist/
+ui/dist/
 build/
 out/
 target/
@@ -31,7 +31,7 @@ venv/
 .env.*
 !.env.example
 
-# ── Large evidence binaries (per lab/EVIDENCE_INDEX.md) ──────────────────────
+# ── Large evidence binaries ──────────────────────────────────────────────────
 # Hashes are identity; paths are location. Manifests, logs, redacted tokens,
 # and config snapshots ARE tracked in git. Large binary captures are NOT — they
 # belong in Git LFS or an external artifact store, referenced by hash from the
@@ -44,6 +44,7 @@ venv/
 *.sig
 *.gpg
 *.age
+*.key
 
 # ── CodeGraph Local Index Database ──────────────────────────────────────────
 .codegraph/
@@ -52,27 +53,19 @@ venv/
 /atlas
 /atlas-server
 /atlas-mcp
-/atlas-issue
-/atlas-verify
-/atlas-revoke
 /atlas-gate
 *.test
+
+# ── Personal playground ───────────────────────────────────────────────────────
+atlas-PYTHON/
+
+# ── Project scratch files ─────────────────────────────────────────────────────
 FIX_REPORT.md
-.gitignore
-.gitignore
 PROGRESS.md
 PROJECT_RESUME_ANALYSIS_PROMPT.md
 PROJECT_RESUME_ANALYSIS_PROMPT_v2.md
 resume.pdf
-.gitignore
-.dossier/BRAINSTORM_BRIEF.md
-.gitignore
-.dossier/EVIDENCE.md
-.dossier/HUMAN_QUESTIONS.md
-.gitignore
-docs/audit/EVIDENCE_LOG.md
+.dossier/
+.rederive/
+docs/audit/
 
-docs/*
-.dossier/CLAIMS_INVENTORY.csv
-.dossier/ATOMS.json
-.gitignore

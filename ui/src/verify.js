@@ -1,7 +1,7 @@
 // The interactive verification console: a 2D-canvas trust graph + the
-// five-check pipeline + verdict panel, with two cinematics (accept flow and
-// revocation-under-partition). Independent of the WebGL hero, so it works even
-// when 3D is unavailable or reduced-motion is on.
+// five-check pipeline + verdict panel, with accept flow and
+// revocation-under-partition views. Works with live atlas-server or in
+// explicit local simulation mode when the server is unreachable.
 import { STAGES } from "./data.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,7 +26,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function enableLive(api, meta) {
   live = api;
   const el = document.getElementById("liveStatus");
-  if (el) el.innerHTML = `<span class="d"></span>live · ${meta && meta.trustDomain ? meta.trustDomain : "atlas-server"}`;
+  if (el) {
+    el.className = "st live";
+    el.innerHTML = `<span class="d"></span>Live Server · ${meta && meta.trustDomain ? meta.trustDomain : "atlas-server"}`;
+  }
+  const banner = document.getElementById("simBanner");
+  if (banner) banner.hidden = true;
+}
+
+// setOffline is called when /health fails or times out so the UI honestly
+// reports that verification runs in local simulation mode.
+export function setOffline() {
+  live = null;
+  const el = document.getElementById("liveStatus");
+  if (el) {
+    el.className = "st offline";
+    el.innerHTML = `<span class="d"></span>Local Simulation Mode — server unreachable`;
+  }
+  const banner = document.getElementById("simBanner");
+  if (banner) banner.hidden = false;
 }
 
 function decisionKind(d) { return d === "inconclusive" ? "inconc" : d; }

@@ -80,6 +80,7 @@ func TestIssuanceVectorsReplay(t *testing.T) {
 				issuance.RandomMinter{},
 				clockPort{now},
 				vec.Mode,
+				0,
 			)
 			if err != nil {
 				t.Fatalf("authority: %v", err)

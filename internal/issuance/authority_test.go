@@ -48,6 +48,7 @@ func newFixture(t *testing.T) *fixture {
 		issuance.RandomMinter{},
 		harness.NewClock(issuedAt),
 		"open",
+		0,
 	)
 	if err != nil {
 		t.Fatalf("authority: %v", err)
@@ -120,7 +121,7 @@ func TestIssueRefusesPermissionsUnavailable(t *testing.T) {
 	principal := spiffeid.RequireFromString(principalID)
 	// Permission source knows nothing about this principal.
 	perms := harness.NewPermissionSource()
-	auth, err := issuance.NewAuthority(record.Signer{Key: key, KeyID: keyID}, perms, issuance.NoBinding{}, issuance.RandomMinter{}, harness.NewClock(issuedAt), "open")
+	auth, err := issuance.NewAuthority(record.Signer{Key: key, KeyID: keyID}, perms, issuance.NoBinding{}, issuance.RandomMinter{}, harness.NewClock(issuedAt), "open", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,19 +184,19 @@ func TestNewAuthorityRefusals(t *testing.T) {
 	perms := harness.NewPermissionSource()
 	clock := harness.NewClock(issuedAt)
 
-	if _, err := issuance.NewAuthority(record.Signer{}, perms, issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open"); err == nil {
+	if _, err := issuance.NewAuthority(record.Signer{}, perms, issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open", 0); err == nil {
 		t.Error("empty signer must refuse")
 	}
-	if _, err := issuance.NewAuthority(good, nil, issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open"); err == nil {
+	if _, err := issuance.NewAuthority(good, nil, issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open", 0); err == nil {
 		t.Error("nil permission source must refuse")
 	}
-	if _, err := issuance.NewAuthority(good, perms, nil, issuance.RandomMinter{}, clock, "open"); err == nil {
+	if _, err := issuance.NewAuthority(good, perms, nil, issuance.RandomMinter{}, clock, "open", 0); err == nil {
 		t.Error("nil binding source must refuse")
 	}
-	if _, err := issuance.NewAuthority(good, perms, issuance.NoBinding{}, nil, clock, "open"); err == nil {
+	if _, err := issuance.NewAuthority(good, perms, issuance.NoBinding{}, nil, clock, "open", 0); err == nil {
 		t.Error("nil minter must refuse")
 	}
-	if _, err := issuance.NewAuthority(good, perms, issuance.NoBinding{}, issuance.RandomMinter{}, nil, "open"); err == nil {
+	if _, err := issuance.NewAuthority(good, perms, issuance.NoBinding{}, issuance.RandomMinter{}, nil, "open", 0); err == nil {
 		t.Error("nil clock must refuse")
 	}
 }
@@ -255,6 +256,7 @@ func TestDefectD2_GlobalPermissionSet(t *testing.T) {
 		issuance.RandomMinter{},
 		harness.NewClock(issuedAt),
 		"open",
+		0,
 	)
 	if err != nil {
 		t.Fatal(err)

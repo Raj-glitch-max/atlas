@@ -40,7 +40,7 @@ func buildBundle(t *testing.T, revokeIt bool, asOf time.Time) (bundlePath, rec s
 	authority, err := issuance.NewAuthority(
 		record.Signer{Key: key, KeyID: "authority-key-1"},
 		allPerms{set: issuance.NewPermissionSet("read:orders", "write:audit")},
-		issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open")
+		issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

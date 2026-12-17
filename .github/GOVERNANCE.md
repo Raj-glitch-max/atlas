@@ -13,13 +13,10 @@ convenience:
   `internal/verify`, or `internal/issuance` that could weaken verification are
   held to the highest bar and require an explicit, recorded decision. Ergonomic
   sugar lives in the SDK/CLI layer, never in the verification core.
-- **Judgment is recorded, not remembered.** Every architecturally significant or
-  irreversible decision produces an entry in
-  [`docs/planning/ENGINEERING_DECISION_RECORD.md`](../docs/planning/ENGINEERING_DECISION_RECORD.md) (ADRs) and,
-  where it concerns the reasoning framework or a freeze act, a dated journal
-  entry under [`agents/journal/`](../agents/journal/). Planning documents listed in
-  [`scripts/frozen-docs.list`](../scripts/frozen-docs.list) are hash-pinned; amending
-  one follows the process in [`CONTRIBUTING.md`](../CONTRIBUTING.md) §4.
+- **Judgment is recorded, not remembered.** Architecturally significant or
+  irreversible decisions are documented in pull requests, architecture docs
+  ([`docs/architecture/SYSTEM_ARCHITECTURE.md`](../docs/architecture/SYSTEM_ARCHITECTURE.md)),
+  and [`LIMITATIONS.md`](../LIMITATIONS.md).
 
 ## Roles
 
@@ -39,8 +36,7 @@ convenience:
   entry when they change behavior, an interface, or an invariant.
 - **Disagreement.** If maintainers disagree, the change waits. A conflict that
   cannot be resolved by discussion is decided by the lead maintainer, with the
-  losing position recorded in the ADR or the PR thread — the same discipline the
-  project's own review process uses (`agents/review-team/output/atlas-conflict-log.md`).
+  losing position recorded in the PR thread.
 
 ## Maintainer lifecycle
 

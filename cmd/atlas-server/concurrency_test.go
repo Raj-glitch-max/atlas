@@ -82,8 +82,8 @@ func TestConcurrentSessionsAndRefresh(t *testing.T) {
 	refresher.Wait()
 
 	// The instance must still be answerable after all that churn.
-	if n := app.SessionCount(); n > maxSessions {
-		t.Fatalf("session cap breached under concurrency: %d > %d", n, maxSessions)
+	if n := app.SessionCount(); n > defaultMaxSessions {
+		t.Fatalf("session cap breached under concurrency: %d > %d", n, defaultMaxSessions)
 	}
 	code, _ := do(t, h, http.MethodGet, "/activity", "", "")
 	if code != 200 {

@@ -11,11 +11,11 @@ let timer = null;
 function setConn(ok, stats) {
   const el = $("#conn");
   if (ok) {
-    el.innerHTML = `<span class="dot ok"></span>live · ${stats ? stats.trustDomain : "atlas-server"}`;
+    el.innerHTML = `<span class="dot ok"></span>Live Server · ${stats ? stats.trustDomain : "atlas-server"}`;
     $("#offline").hidden = true;
     $("#livewrap").hidden = false;
   } else {
-    el.innerHTML = `<span class="dot warn"></span>offline`;
+    el.innerHTML = `<span class="dot warn"></span>Local Simulation Mode — server unreachable`;
     $("#offline").hidden = false;
     $("#livewrap").hidden = true;
   }

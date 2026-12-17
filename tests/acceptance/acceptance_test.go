@@ -64,7 +64,7 @@ func newSystem(t *testing.T) *system {
 	perms := harness.NewPermissionSource().Grant(principal, "read:orders", "write:audit", "admin:all")
 	authority, err := issuance.NewAuthority(
 		record.Signer{Key: key, KeyID: keyID}, perms,
-		issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open")
+		issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

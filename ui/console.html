@@ -25,10 +25,10 @@
   <div class="wrap">
 
     <div id="offline" class="offline-panel" hidden>
-      <h2 class="h-3">atlas-server not reachable</h2>
-      <p class="muted">Start it, then this console goes live:</p>
-      <pre class="codeblock2">go run ./cmd/atlas-server      # → 127.0.0.1:8087</pre>
-      <p class="muted" style="font-size:12px">If it's on another host/port, set <code>localStorage.atlasApi</code> in the browser console. For a guarded server, set <code>localStorage.atlasApiKey</code>.</p>
+      <h2 class="h-3">Local Simulation Mode — atlas-server unreachable</h2>
+      <p class="muted">Start the server in sandbox mode, then this console connects live:</p>
+      <pre class="codeblock2">go run ./cmd/atlas-server -sandbox   # → 127.0.0.1:8087</pre>
+      <p class="muted" style="font-size:12px">If it's on another host/port, set <code>localStorage.atlasApi</code> in the browser console. For a production server with <code>-api-key</code>, set <code>localStorage.atlasApiKey</code>.</p>
     </div>
 
     <div id="livewrap" hidden>

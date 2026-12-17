@@ -36,11 +36,11 @@ services:
     envVars:
       - key: ATLAS_API_KEY
         # Generate with: openssl rand -hex 16
-        # Required for /issue and /revoke endpoints
+        # Required in production mode (all operational endpoints except /health)
         sync: false
       - key: ATLAS_ALLOW_ORIGIN
         # Pin to your UI origin in production, e.g. https://atlas-ui.onrender.com
-        # Default (*) allows all — NOT recommended for production
+        # Omitted by default (fail-closed)
         sync: false
       - key: ATLAS_TRUST_DOMAIN
         value: domain-a.test
@@ -81,7 +81,7 @@ services:
         destination: /index.html
     # Pin CORS to the API server
     envVars:
-      - key: VITE_API_ORIGIN
+      - key: VITE_ATLAS_API
         # Will be set to the atlas-server URL after deploy
         # e.g. https://atlas-server.onrender.com
         sync: false

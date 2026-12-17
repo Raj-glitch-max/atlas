@@ -13,9 +13,7 @@ and stewarding the project's technical direction and governance (see
 
 ## Bus factor — stated honestly
 
-Atlas currently has **one maintainer**. This is a known risk, tracked as an
-incubation blocker in [`RISK_REGISTER.md`](../docs/project/RISK_REGISTER.md) and in the review
-stack (`agents/review-team/output/`). The path to a second maintainer:
+Atlas currently has **one maintainer**. This is a known bus-factor risk. The path to a second maintainer:
 
 1. A contributor lands three non-trivial, independently reviewed changes.
 2. They are proposed as a maintainer per the process in [`GOVERNANCE.md`](GOVERNANCE.md).

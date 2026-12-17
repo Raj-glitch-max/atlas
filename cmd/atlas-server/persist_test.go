@@ -84,8 +84,9 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	}
 }
 
-// TestAPIKeyGuardsMutations confirms that when an API key is set, mutating
-// endpoints require the bearer token while read endpoints stay open.
+// TestAPIKeyGuardsMutations confirms that when an API key is set, ALL
+// endpoints (mutating and read) require the bearer token. This is the
+// fail-closed production behavior.
 func TestAPIKeyGuardsMutations(t *testing.T) {
 	clk := &fixedClock{t: time.Unix(1_800_000_000, 0).UTC()}
 	app, err := NewApp(Config{Domain: "domain-a.test", APIKey: "s3cret"}, clk)
@@ -97,7 +98,7 @@ func TestAPIKeyGuardsMutations(t *testing.T) {
 
 	body := `{"principal":"spiffe://domain-a.test/p","delegate":"spiffe://domain-b.test/d","scope":["read:orders"]}`
 
-	// no token → 401
+	// no token → 401 on mutating endpoint
 	resp, _ := http.Post(ts.URL+"/issue", "application/json", strings.NewReader(body))
 	if resp.StatusCode != 401 {
 		t.Fatalf("issue without token should be 401, got %d", resp.StatusCode)
@@ -116,10 +117,17 @@ func TestAPIKeyGuardsMutations(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("issue with correct token should be 200, got %d", resp.StatusCode)
 	}
-	// read endpoint stays open (no token)
+	// read endpoint ALSO requires auth when API key is set (fail-closed)
 	resp, _ = http.Get(ts.URL + "/delegations")
+	if resp.StatusCode != 401 {
+		t.Fatalf("read endpoint should require auth when API key is set, got %d", resp.StatusCode)
+	}
+	// with correct token → 200
+	req, _ = http.NewRequest("GET", ts.URL+"/delegations", nil)
+	req.Header.Set("Authorization", "Bearer s3cret")
+	resp, _ = http.DefaultClient.Do(req)
 	if resp.StatusCode != 200 {
-		t.Fatalf("read endpoint should stay open, got %d", resp.StatusCode)
+		t.Fatalf("read endpoint with correct token should be 200, got %d", resp.StatusCode)
 	}
 }
 

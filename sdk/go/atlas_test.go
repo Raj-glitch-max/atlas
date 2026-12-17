@@ -241,3 +241,24 @@ func TestClient_RetriesTransient5xxOnly(t *testing.T) {
 		t.Fatalf("401 must never be retried, got %d attempts", attempts401.Load())
 	}
 }
+
+func TestClient_EnvFallback(t *testing.T) {
+	var gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"delegations":[]}`))
+	}))
+	defer srv.Close()
+
+	t.Setenv("ATLAS_API", srv.URL)
+	t.Setenv("ATLAS_API_KEY", "env-secret")
+
+	c := New("")
+	if _, err := c.Delegations(context.Background()); err != nil {
+		t.Fatalf("Delegations with env fallback: %v", err)
+	}
+	if gotAuth != "Bearer env-secret" {
+		t.Fatalf("Authorization = %q, want Bearer env-secret", gotAuth)
+	}
+}

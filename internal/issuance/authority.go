@@ -99,13 +99,15 @@ type Authority struct {
 	binding RevBindingSource
 	minter  Minter
 	clock   Clock
-	mode    string // "open", "strict", "sandbox"
+	mode    string        // "open", "strict", "sandbox"
+	maxTTL  time.Duration // 0 = no limit
 }
 
 // NewAuthority constructs an Authority, refusing an incomplete signer or any
 // nil port: an authority that cannot sign or cannot consult its inputs must
 // not exist. mode can be "open", "strict", or "sandbox" (defaults to "open").
-func NewAuthority(signer record.Signer, perms PermissionSource, binding RevBindingSource, minter Minter, clock Clock, mode string) (*Authority, error) {
+// maxTTL limits the maximum delegation TTL (0 = no limit).
+func NewAuthority(signer record.Signer, perms PermissionSource, binding RevBindingSource, minter Minter, clock Clock, mode string, maxTTL time.Duration) (*Authority, error) {
 	if signer.Key == nil || signer.KeyID == "" {
 		return nil, ErrNoSigner
 	}
@@ -124,7 +126,7 @@ func NewAuthority(signer record.Signer, perms PermissionSource, binding RevBindi
 	if mode == "" {
 		mode = "open"
 	}
-	return &Authority{signer: signer, perms: perms, binding: binding, minter: minter, clock: clock, mode: mode}, nil
+	return &Authority{signer: signer, perms: perms, binding: binding, minter: minter, clock: clock, mode: mode, maxTTL: maxTTL}, nil
 }
 
 // Issue attempts to create a delegation record for the request. It returns a
@@ -164,6 +166,16 @@ func (a *Authority) Issue(req Request) (Result, error) {
 		return refused(OverScope, tr), nil
 	}
 	tr.SubsetSatisfied = true
+
+	// Max TTL guard: refuse if the requested expiration exceeds the configured max TTL.
+	if a.maxTTL > 0 {
+		requestedTTL := req.Expiration.Sub(a.clock.Now())
+		if requestedTTL > a.maxTTL {
+			tr.Refusal = MalformedRequest
+			tr.Outcome = Refused
+			return Result{Outcome: Refused, Record: nil, Refusal: MalformedRequest, Trace: tr}, nil
+		}
+	}
 
 	instance, err := a.minter.Mint()
 	if err != nil {

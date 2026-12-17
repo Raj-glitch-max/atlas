@@ -9,17 +9,19 @@ import (
 )
 
 // rateLimiter is a zero-dependency, per-client token-bucket limiter for the
-// mutating endpoints. It protects /issue and /revoke from abuse without adding
-// a dependency; read-only and probe endpoints are never limited. A bucket
-// holds up to `burst` tokens and refills at `perMinute` tokens per minute.
+// mutating endpoints. It protects /issue, /revoke, /verify, and /session from
+// abuse without adding a dependency. A bucket holds up to `burst` tokens and
+// refills at `perMinute` tokens per minute.
 //
-// Buckets are keyed by client IP and swept lazily, so idle clients don't leak
-// memory. This is deliberately simple (single mutex): the server is a
-// single-domain reference deployment, not a high-fan-out gateway.
+// Buckets are keyed by client IP and swept lazily. A hard cap (maxBuckets) and
+// idle TTL (bucketTTL) bound memory. When at cap after sweep, new unseen IPs
+// are rejected with 429.
 type rateLimiter struct {
-	perMinute int
-	burst     int
-	clock     Clock
+	perMinute  int
+	burst      int
+	clock      Clock
+	maxBuckets int           // hard cap on number of buckets (default 10000)
+	bucketTTL  time.Duration // idle TTL for buckets (default 15m)
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -30,15 +32,29 @@ type bucket struct {
 	last   time.Time
 }
 
+const (
+	defaultMaxBuckets = 10000
+	defaultBucketTTL  = 15 * time.Minute
+)
+
 func newRateLimiter(perMinute int, clock Clock) *rateLimiter {
 	burst := perMinute / 6 // ~10s worth of headroom
 	if burst < 1 {
 		burst = 1
 	}
-	return &rateLimiter{perMinute: perMinute, burst: burst, clock: clock, buckets: map[string]*bucket{}}
+	return &rateLimiter{
+		perMinute:  perMinute,
+		burst:      burst,
+		clock:      clock,
+		maxBuckets: defaultMaxBuckets,
+		bucketTTL:  defaultBucketTTL,
+		buckets:    map[string]*bucket{},
+	}
 }
 
 // allow reports whether a request from key may proceed, consuming one token.
+// Returns false (rate limited) if the bucket is exhausted OR if the limiter
+// is at maxBuckets and the key is new (not in buckets).
 func (rl *rateLimiter) allow(key string) bool {
 	now := rl.clock.Now()
 	rl.mu.Lock()
@@ -46,6 +62,14 @@ func (rl *rateLimiter) allow(key string) bool {
 
 	b, ok := rl.buckets[key]
 	if !ok {
+		// New client: check hard cap before creating bucket.
+		if len(rl.buckets) >= rl.maxBuckets {
+			rl.sweep(now)
+			// Still at cap after sweep: reject new client.
+			if len(rl.buckets) >= rl.maxBuckets {
+				return false
+			}
+		}
 		rl.buckets[key] = &bucket{tokens: float64(rl.burst) - 1, last: now}
 		if len(rl.buckets) > 4096 {
 			rl.sweep(now)
@@ -66,10 +90,11 @@ func (rl *rateLimiter) allow(key string) bool {
 	return true
 }
 
-// sweep drops buckets that have fully refilled (idle) to bound memory.
+// sweep drops buckets that have fully refilled (idle) or exceeded bucketTTL to bound memory.
 func (rl *rateLimiter) sweep(now time.Time) {
 	for k, b := range rl.buckets {
-		if now.Sub(b.last).Minutes()*float64(rl.perMinute) >= float64(rl.burst) {
+		idle := now.Sub(b.last)
+		if idle > rl.bucketTTL || idle.Minutes()*float64(rl.perMinute) >= float64(rl.burst) {
 			delete(rl.buckets, k)
 		}
 	}

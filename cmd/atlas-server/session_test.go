@@ -208,7 +208,7 @@ func TestActivityAggregatesWithoutLeaking(t *testing.T) {
 func TestSessionEvictionBoundsMemory(t *testing.T) {
 	app := newTestApp(t)
 	app.sessionsMu.Lock()
-	for i := 0; i < maxSessions+10; i++ {
+	for i := 0; i < defaultMaxSessions+10; i++ {
 		id, err := newSessionID()
 		if err != nil {
 			t.Fatal(err)
@@ -222,8 +222,8 @@ func TestSessionEvictionBoundsMemory(t *testing.T) {
 	}
 	n := len(app.sessions)
 	app.sessionsMu.Unlock()
-	if n > maxSessions {
-		t.Fatalf("session count %d exceeded cap %d", n, maxSessions)
+	if n > defaultMaxSessions {
+		t.Fatalf("session count %d exceeded cap %d", n, defaultMaxSessions)
 	}
 }
 
@@ -279,7 +279,11 @@ func TestBodySizeLimit(t *testing.T) {
 }
 
 func TestSessionMintingAndCookieFallback(t *testing.T) {
-	h := newTestApp(t).Router()
+	app, err := NewApp(Config{Domain: "domain-a.test", Sandbox: true}, systemClock{})
+	if err != nil {
+		t.Fatalf("NewApp: %v", err)
+	}
+	h := app.Router()
 
 	code, minted := do(t, h, http.MethodPost, "/session", "", "")
 	if code != 200 {

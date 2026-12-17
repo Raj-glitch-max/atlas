@@ -101,7 +101,7 @@ const storeSchemaVersion = 1
 type DelegationStore interface {
 	Load() error
 	Flush() error
-	AddDelegation(d *Delegation)
+	AddDelegation(d *Delegation) bool
 	MarkRevoked(instance string)
 	RecordVerdict(decision string)
 	Audit(e AuditEvent)
@@ -127,18 +127,32 @@ var _ DelegationStore = (*Store)(nil)
 // shutdown. Adequate for the current scale; the interface is the seam where a
 // WAL/LSM backend would go.
 type Store struct {
-	mu      sync.Mutex
-	path    string // "" => in-memory only
-	dirty   bool
-	byInst  map[string]*Delegation
-	order   []string
-	audit   []AuditEvent
-	metrics Metrics
-	latency *Histogram
+	mu              sync.Mutex
+	path            string // "" => in-memory only
+	dirty           bool
+	byInst          map[string]*Delegation
+	order           []string
+	audit           []AuditEvent
+	metrics         Metrics
+	latency         *Histogram
+	maxDelegations  int // 0 = no limit
+	maxAuditEntries int // 0 = no limit
 }
 
 func NewStore(path string) *Store {
 	return &Store{path: path, byInst: map[string]*Delegation{}, latency: newHistogram()}
+}
+
+// NewStoreWithLimits creates a Store with per-session limits on delegations and audit entries.
+// Used for sandbox sessions to bound memory. maxDelegations=0 or maxAuditEntries=0 means no limit.
+func NewStoreWithLimits(path string, maxDelegations, maxAuditEntries int) *Store {
+	return &Store{
+		path:            path,
+		byInst:          map[string]*Delegation{},
+		latency:         newHistogram(),
+		maxDelegations:  maxDelegations,
+		maxAuditEntries: maxAuditEntries,
+	}
 }
 
 // ObserveLatency records a verification latency (seconds) into the histogram.
@@ -267,15 +281,21 @@ func (s *Store) Flush() error {
 	return nil
 }
 
-func (s *Store) AddDelegation(d *Delegation) {
+// AddDelegation adds a delegation to the store. Returns true if added, false if
+// the store is at its configured maxDelegations limit.
+func (s *Store) AddDelegation(d *Delegation) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.maxDelegations > 0 && len(s.byInst) >= s.maxDelegations {
+		return false
+	}
 	if _, ok := s.byInst[d.Instance]; !ok {
 		s.order = append(s.order, d.Instance)
 	}
 	s.byInst[d.Instance] = d
 	s.metrics.Issued++
 	s.dirty = true
+	return true
 }
 
 func (s *Store) MarkRevoked(instance string) {
@@ -307,10 +327,14 @@ func (s *Store) RecordVerdict(decision string) {
 }
 
 // Audit appends an event, keeping the log bounded to the most recent entries.
+// When maxAuditEntries > 0, it enforces that limit; otherwise falls back to 10000.
 func (s *Store) Audit(e AuditEvent) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	const capN = 10000
+	capN := s.maxAuditEntries
+	if capN == 0 {
+		capN = 10000
+	}
 	s.audit = append(s.audit, e)
 	if len(s.audit) > capN {
 		s.audit = s.audit[len(s.audit)-capN:]

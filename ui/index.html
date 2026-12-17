@@ -11,15 +11,6 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237DD3FC' stroke-width='1.6'><path d='M12 2 3 6v6c0 5 3.8 8.4 9 10 5.2-1.6 9-5 9-10V6l-9-4Z'/><path d='M8.5 12 11 14.5l4.5-5.5'/></svg>"/>
 </head>
 <body>
-<div class="aurora" aria-hidden="true"><span class="a1"></span><span class="a2"></span><span class="a3"></span><span class="a4"></span></div>
-<div class="grain" aria-hidden="true"></div>
-
-<!-- boot -->
-<div id="boot"><div class="w">
-  <div class="lg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M12 2 3 6v6c0 5 3.8 8.4 9 10 5.2-1.6 9-5 9-10V6l-9-4Z"/><path d="M8.5 12 11 14.5l4.5-5.5"/></svg></div>
-  <div class="t" id="bootT">establishing trust link</div>
-  <div class="bar"><i id="bootB"></i></div>
-</div></div>
 
 <!-- nav -->
 <nav class="nav" id="nav">
@@ -30,14 +21,13 @@
   <div class="links">
     <a href="#what">Why</a>
     <a href="#workflows">Agents</a>
-    <a href="#verify">Try</a>
+    <a href="#verify">Verify</a>
     <a href="#partition">Offline</a>
     <a href="#perf">Speed</a>
     <a href="/console.html">Console</a>
   </div>
   <span class="sp"></span>
-  <button class="cmdk" id="cmdk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="lbl">Search</span><span class="kbd">⌘K</span></button>
-  <a class="pill sm" href="#verify">Try it →</a>
+  <a class="pill sm" href="/console.html">Try Live Sandbox →</a>
   <button class="mbtn" id="mbtn" aria-label="Menu" aria-expanded="false" aria-controls="mnav"><span></span><span></span></button>
 </nav>
 
@@ -46,31 +36,35 @@
   <nav class="mnav-links" aria-label="Site sections">
     <a class="ml" href="#what"><span class="no">01</span>Why</a>
     <a class="ml" href="#workflows"><span class="no">02</span>Agents</a>
-    <a class="ml" href="#verify"><span class="no">03</span>Try</a>
+    <a class="ml" href="#verify"><span class="no">03</span>Verify</a>
     <a class="ml" href="#partition"><span class="no">04</span>Offline</a>
     <a class="ml" href="#perf"><span class="no">05</span>Speed</a>
     <a class="ml" href="/console.html"><span class="no">06</span>Console</a>
   </nav>
-  <a class="pill" href="#verify">Try it →</a>
+  <a class="pill" href="/console.html">Try Live Sandbox →</a>
 </div>
 
 <!-- ============ HERO ============ -->
 <header class="hero" id="top">
-  <canvas id="field" aria-hidden="true"></canvas>
-  <div class="hero-veil"></div>
+  <div class="hero-grid" aria-hidden="true"></div>
   <div class="wrap">
-    <span class="chip"><span class="tag">v0.1‑dev</span> secure delegation for multi‑agent systems</span>
+    <span class="chip"><span class="tag">Offline ES256 · SPIFFE · MCP · Go</span> scoped capabilities for multi‑agent systems</span>
     <h1 class="h-display">Let your AI agents<br/>delegate work — <em>safely</em>.</h1>
-    <p class="lede">When one agent needs another to act with its authority, hand off a scoped, expiring, revocable capability — not a secret. The other side verifies it in microseconds, even when the network to the issuer is gone.</p>
+    <p class="lede">When one agent needs another to act with its authority, hand off a scoped, expiring, revocable capability — not a secret. The receiving service verifies it in microseconds, even when the network to the issuer is gone.</p>
     <div class="cta">
-      <a class="pill" href="#verify">See it verify →</a>
-      <a class="ghost" href="#partition"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>Kill the network, watch it work</a>
+      <a class="pill" href="/console.html">Try Live Sandbox →</a>
+      <a class="ghost" href="https://github.com/Raj-glitch-max/atlas#readme" target="_blank" rel="noopener">GitHub / Docs</a>
     </div>
-    <div class="keys" id="keys">
-      <span class="key">atlas delegate</span><span class="key">scope</span><span class="key">expires</span><span class="key">revoke</span><span class="key">verify ‑‑offline</span>
+    <div class="quickstart" aria-label="Quickstart CLI">
+      <div class="qs-head">
+        <span class="mono">quickstart · 3 commands</span>
+        <button class="qs-copy" id="copyQuickstart" type="button">Copy</button>
+      </div>
+      <pre class="qs-code" id="quickstartCode">git clone https://github.com/Raj-glitch-max/atlas &amp;&amp; cd atlas
+go run ./cmd/atlas-server -sandbox
+bash examples/unforgettable.sh</pre>
     </div>
   </div>
-  <div class="scroll-cue">scroll<span class="m"></span></div>
 </header>
 
 <!-- ============ WHAT ============ -->
@@ -116,8 +110,8 @@ notifier <span class="k">slack:post:launches</span>        <span class="c">5m</s
       </div>
       <div style="display:flex;flex-direction:column;gap:16px">
         <div class="card card-pad feat reveal d1"><h3 class="h-3">The agent holds capabilities</h3><p>The tools hold secrets. An agent's most powerful move is presenting a capability it already has — scoped to one action, for minutes, revocable anytime.</p></div>
-        <div class="card card-pad feat reveal d2"><h3 class="h-3">Blast radius = one scope</h3><p>Prompt-inject the coder all you like; the Vercel and Slack adapters still deny it. Least privilege, enforced at every tool.</p></div>
-        <div class="card card-pad feat reveal d3"><h3 class="h-3">Honest boundary</h3><p>Atlas isn't the agent and isn't the orchestrator — it's the trust fabric that makes letting agents act on your behalf safe. <a href="/console.html" style="color:var(--accent)">See the full story →</a></p></div>
+        <div class="card card-pad feat reveal d2"><h3 class="h-3">Blast radius = one scope</h3><p>Prompt-inject the coder all you like; the Vercel and Slack adapters still deny it. Least privilege, enforced at the verifying boundary.</p></div>
+        <div class="card card-pad feat reveal d3"><h3 class="h-3">Honest boundary</h3><p>Atlas isn't the agent and isn't the orchestrator — it's the trust fabric that makes letting agents act on your behalf safe. <a href="/console.html" style="color:var(--accent)">Open the live console →</a></p></div>
       </div>
     </div>
   </div>
@@ -130,8 +124,13 @@ notifier <span class="k">slack:post:launches</span>        <span class="c">5m</s
     <h2 class="h-2 reveal d1" style="margin-top:18px;max-width:22ch">Watch the signature travel the trust path.</h2>
     <p class="lede reveal d2" style="margin-top:18px">Five checks, in order, against the presented record. No hidden state — the trace below is the whole story.</p>
 
-    <div class="console reveal d2" style="margin-top:44px">
-      <div class="console-bar"><span class="dots"><i></i><i></i><i></i></span><span class="ttl mono">atlas verify · domain‑b.test</span><span class="st" id="liveStatus"><span class="d"></span>demo · scripted</span></div>
+    <div class="sim-banner reveal d2" id="simBanner" hidden>
+      <span class="sb-dot"></span>
+      <span><strong>Local Simulation Mode</strong> — <code>atlas-server</code> is unreachable. Verdicts below are local simulations; run <code>go run ./cmd/atlas-server -sandbox</code> for live cryptographic verdicts.</span>
+    </div>
+
+    <div class="console reveal d2" style="margin-top:24px">
+      <div class="console-bar"><span class="dots"><i></i><i></i><i></i></span><span class="ttl mono">atlas verify · domain‑b.test</span><span class="st" id="liveStatus"><span class="d"></span>Checking server…</span></div>
       <div class="console-grid">
         <div>
           <div class="stage-pad"><canvas class="demo-graph" id="graph" role="img" aria-label="Animated trust graph: an issuer in domain A signs a delegation for an agent; a verifier in domain B checks it locally and renders a verdict."></canvas></div>
@@ -197,12 +196,13 @@ verify     <span class="c">→</span> <span class="p">Reject</span>            <
   <div class="wrap">
     <div class="grid-2" style="gap:56px;align-items:center">
       <div class="reveal d2" style="order:2">
-        <div class="plain"><span class="pe">plain english</span><p>A public answer key of hostile cases — forged signatures, stripped algorithms, transplanted tokens. Any implementation, in any language, must get all 28 right or it is broken.</p></div>
+        <div class="plain"><span class="pe">plain english</span><p>A public answer key of hostile cases — forged signatures, stripped algorithms, transplanted tokens. Any implementation, in any language, must get all 45 right or it is broken.</p></div>
         <div class="card">
         <div class="code"><span class="c"># language-neutral vectors · replay in any language</span>
 verdict     <span class="s">10 vectors</span>   accept · reject · inconclusive
-adversarial <span class="p">18 vectors</span>   alg=none · HS256‑confusion · transplant
-result      <span class="k">28 / 28 pass</span>  <span class="c"># a differential = a broken verifier</span></div>
+adversarial <span class="p">20 vectors</span>   alg=none · HS256‑confusion · transplant
+revocation  <span class="k">15 vectors</span>   freshness · partition · rollback
+result      <span class="k">45 / 45 pass</span>  <span class="c"># a differential = a broken verifier</span></div>
         </div>
       </div>
       <div style="order:1">
@@ -232,8 +232,8 @@ result      <span class="k">28 / 28 pass</span>  <span class="c"># a differentia
     <div class="eyebrow reveal" style="justify-content:center"><span class="ln"></span>The short way<span class="ln" style="background:linear-gradient(270deg,var(--accent),transparent)"></span></div>
     <h2 class="h-2 reveal d1" style="margin-top:20px">Trust that survives the network.</h2>
     <div class="cta reveal d2">
-      <a class="pill" href="#verify">Run a verification →</a>
-      <a class="ghost" href="https://github.com/Raj-glitch-max/atlas/tree/main/rfc" target="_blank" rel="noopener" style="border:1px solid var(--line2);border-radius:99px;padding:9px 14px;color:var(--fg2)">Read the RFCs</a>
+      <a class="pill" href="/console.html">Try Live Sandbox →</a>
+      <a class="ghost" href="https://github.com/Raj-glitch-max/atlas/blob/main/docs/architecture/SYSTEM_ARCHITECTURE.md" target="_blank" rel="noopener">Read Architecture Docs</a>
     </div>
   </div>
 </section>
@@ -247,18 +247,12 @@ result      <span class="k">28 / 28 pass</span>  <span class="c"># a differentia
         <p>Offline‑verifiable delegation for SPIFFE workload identity. A narrow primitive, held to the standard of infrastructure.</p>
       </div>
       <div><h4>Primitive</h4><a href="#verify">Verification</a><a href="#partition">Revocation</a><a href="#conformance">Conformance</a><a href="#perf">TrustPerf</a></div>
-      <div><h4>Evidence</h4><a href="#lab">Atlas Lab</a><a href="https://github.com/Raj-glitch-max/atlas/blob/main/internal/verify/fuzz_test.go" target="_blank" rel="noopener">Fuzzing</a><a href="https://github.com/Raj-glitch-max/atlas/tree/main/tests/conformance" target="_blank" rel="noopener">Property tests</a><a href="/console.html">Audit log</a></div>
-      <div><h4>Project</h4><a href="https://github.com/Raj-glitch-max/atlas/tree/main/rfc" target="_blank" rel="noopener">RFCs</a><a href="https://github.com/Raj-glitch-max/atlas/blob/main/context/05_DECISION_LOG.md" target="_blank" rel="noopener">Decision log</a><a href="https://github.com/Raj-glitch-max/atlas/blob/main/context/01_GOVERNANCE.md" target="_blank" rel="noopener">Governance</a><a href="https://github.com/Raj-glitch-max/atlas/blob/main/context/06_GLOSSARY.md" target="_blank" rel="noopener">Glossary</a></div>
+      <div><h4>Evidence</h4><a href="#lab">Atlas Lab</a><a href="https://github.com/Raj-glitch-max/atlas/blob/main/internal/verify/fuzz_test.go" target="_blank" rel="noopener">Fuzzing</a><a href="https://github.com/Raj-glitch-max/atlas/tree/main/tests/conformance" target="_blank" rel="noopener">Property tests</a><a href="/console.html">Operator console</a></div>
+      <div><h4>Docs</h4><a href="https://github.com/Raj-glitch-max/atlas/blob/main/docs/architecture/SYSTEM_ARCHITECTURE.md" target="_blank" rel="noopener">Architecture</a><a href="https://github.com/Raj-glitch-max/atlas/blob/main/docs/architecture/THREAT_MODEL.md" target="_blank" rel="noopener">Threat model</a><a href="https://github.com/Raj-glitch-max/atlas/blob/main/LIMITATIONS.md" target="_blank" rel="noopener">Limitations</a><a href="https://github.com/Raj-glitch-max/atlas/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a></div>
     </div>
     <div class="foot-legal"><span>domain‑b.test · verifying offline</span><span>R = 2s · ES256 · single‑hop</span></div>
   </div>
 </footer>
-
-<!-- command palette -->
-<div class="pal-scrim" id="palScrim"><div class="pal">
-  <input id="palInput" placeholder="Search · run commands…" autocomplete="off"/>
-  <div class="list" id="palList"></div>
-</div></div>
 
 <script type="module" src="/src/main.js"></script>
 </body>

@@ -38,6 +38,10 @@ type Session struct {
 	revoked  map[string]record.InstanceID
 	lastAsOf time.Time
 	lastSet  revstatus.SignedRevokedSet
+
+	// Per-session limits (set by App based on sandbox/production mode)
+	maxDelegations  int
+	maxAuditEntries int
 }
 
 const (
@@ -50,10 +54,15 @@ const (
 	// sessionIdleTTL evicts a visitor's state after this much inactivity.
 	sessionIdleTTL = 30 * time.Minute
 
-	// maxSessions bounds memory on a public instance. At the cap, the least
-	// recently seen session is evicted. This is a demo backstop, not a quota
-	// system.
-	maxSessions = 500
+	// Production defaults (non-sandbox)
+	defaultMaxSessions     = 100
+	defaultMaxDelegations  = 200
+	defaultMaxAuditEntries = 500
+
+	// Sandbox mode limits (lower for public demo)
+	sandboxMaxSessions     = 100
+	sandboxMaxDelegations  = 200
+	sandboxMaxAuditEntries = 500
 )
 
 // newSessionID returns an unguessable session identifier. Unguessable matters:
@@ -86,12 +95,14 @@ func validSessionID(s string) bool {
 // visitor's sandbox state is intentionally ephemeral.
 func (a *App) newSession(id string) (*Session, error) {
 	s := &Session{
-		ID:       id,
-		created:  a.clock.Now(),
-		lastSeen: a.clock.Now(),
-		store:    NewStore(""), // in-memory only
-		provider: revstatus.NewSignedSetProvider(a.pubKey, a.listID),
-		revoked:  map[string]record.InstanceID{},
+		ID:              id,
+		created:         a.clock.Now(),
+		lastSeen:        a.clock.Now(),
+		store:           NewStoreWithLimits("", a.maxDelegations, a.maxAuditEntries), // in-memory only with limits
+		provider:        revstatus.NewSignedSetProvider(a.pubKey, a.listID),
+		revoked:         map[string]record.InstanceID{},
+		maxDelegations:  a.maxDelegations,
+		maxAuditEntries: a.maxAuditEntries,
 	}
 	// Seed a signed (empty) snapshot so verification answers immediately with a
 	// fresh revocation state instead of Indeterminate.
@@ -143,7 +154,7 @@ func (a *App) evictLocked() {
 			delete(a.sessions, id)
 		}
 	}
-	for len(a.sessions) >= maxSessions {
+	for len(a.sessions) >= a.maxSessions {
 		var oldestID string
 		var oldest time.Time
 		for id, s := range a.sessions {

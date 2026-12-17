@@ -172,9 +172,11 @@ export class AtlasClient {
   private sessionId: string | undefined;
   private timeoutMs: number;
 
-  constructor(baseUrl = "http://127.0.0.1:8087", opts: AtlasClientOptions = {}) {
-    this.base = baseUrl.replace(/\/+$/, "");
-    this.apiKey = opts.apiKey;
+  constructor(baseUrl?: string, opts: AtlasClientOptions = {}) {
+    const envApi = typeof process !== "undefined" ? process.env.ATLAS_API : undefined;
+    const envKey = typeof process !== "undefined" ? process.env.ATLAS_API_KEY : undefined;
+    this.base = (baseUrl || envApi || "http://127.0.0.1:8087").replace(/\/+$/, "");
+    this.apiKey = opts.apiKey ?? envKey;
     this.sessionId = opts.sessionId;
     this.timeoutMs = opts.timeoutMs ?? 8000;
   }

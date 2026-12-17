@@ -66,22 +66,34 @@ func defaultPermissions() issuance.PermissionSet {
 	)
 }
 
+const (
+	defaultMaxTTL = 24 * time.Hour
+	hardMaxTTL    = 30 * 24 * time.Hour
+)
+
 // Config is the server's construction-time configuration.
 type Config struct {
-	Domain          string   // trust domain (issued principals must belong to it)
-	StorePath       string   // durable state file ("" => in-memory)
-	KeyPath         string   // authority key file ("" => ephemeral)
-	APIKey          string   // optional bearer token guarding mutating endpoints
-	Grant           []string // scopes a principal may delegate ("" => default set)
-	PermissionsFile string   // JSON file mapping SPIFFE IDs to permission sets (per-principal)
-	Mode            string   // issuance mode: "open", "strict", "sandbox"
+	Domain          string        // trust domain (issued principals must belong to it)
+	StorePath       string        // durable state file ("" => in-memory)
+	KeyPath         string        // authority key file ("" => ephemeral)
+	APIKey          string        // optional bearer token guarding operational endpoints
+	Grant           []string      // scopes a principal may delegate ("" => default set)
+	PermissionsFile string        // JSON file mapping SPIFFE IDs to permission sets (per-principal)
+	Mode            string        // issuance mode: "open", "strict", "sandbox"
+	MaxTTL          time.Duration // maximum delegation TTL (0 => defaultMaxTTL 24h; ceiling 30d)
 
-	AllowOrigin      string        // CORS Access-Control-Allow-Origin ("" => "*", dev default)
-	RateLimitRPM     int           // per-IP requests/min on mutating endpoints (0 => off)
+	// Security / transport
+	AllowOrigin      string        // CORS Access-Control-Allow-Origin ("" => no CORS header, production default)
+	RateLimitRPM     int           // per-IP requests/min on mutating endpoints (0 => off, or 60 in sandbox)
 	TrustProxy       bool          // behind a proxy/PaaS: derive the client IP from X-Forwarded-For
 	LogRequests      bool          // emit a structured access log line per request
 	LogVerbose       bool          // also log noisy probe/scrape endpoints
 	RevocationWindow time.Duration // revocation freshness bound R (<=0 => 2s default)
+
+	// Prod enforces fail-closed startup (-api-key, -key, -store required).
+	// Sandbox enables /session, default 60 RPM rate limit, and lower session caps.
+	Prod    bool
+	Sandbox bool
 }
 
 // App is the server's composition root. It holds only state that is SHARED
@@ -89,24 +101,31 @@ type Config struct {
 // transport config. All mutable per-caller state (delegation store, audit log,
 // revoked set, signed snapshot) lives in a Session.
 type App struct {
-	clock       Clock
-	domain      spiffeid.TrustDomain
-	keyID       string
-	pubKey      *ecdsa.PublicKey
-	pubKeyHex   string
-	listID      string
-	apiKey      string
-	authority   *issuance.Authority
-	trust       *truststore.Store
-	publisher   *revstatus.Publisher
-	policy      verify.Policy
-	revWindow   time.Duration
-	allowOrigin string
-	limiter     *rateLimiter
-	trustProxy  bool
-	logRequests bool
-	logVerbose  bool
-	mode        string // "open", "strict", "sandbox"
+	clock         Clock
+	domain        spiffeid.TrustDomain
+	keyID         string
+	pubKey        *ecdsa.PublicKey
+	pubKeyHex     string
+	listID        string
+	apiKey        string
+	authority     *issuance.Authority
+	trust         *truststore.Store
+	publisher     *revstatus.Publisher
+	policy        verify.Policy
+	revWindow     time.Duration
+	allowOrigin   string
+	limiter       *rateLimiter
+	trustProxy    bool
+	logRequests   bool
+	logVerbose    bool
+	keyPersistent bool
+	mode          string // "open", "strict", "sandbox"
+	sandbox       bool   // when true: demo mode with /session, rate limits, lower caps
+
+	// Session limits (set in NewApp based on sandbox mode)
+	maxSessions     int
+	maxDelegations  int
+	maxAuditEntries int
 
 	// def is the default session: the durable, single-graph behaviour used by
 	// every client that does not send a session id (CLI, SDKs, MCP, tests).
@@ -127,6 +146,28 @@ type App struct {
 // non-empty storePath enables durable persistence (delegations, audit,
 // metrics, and — rebuilt on load — the revoked set).
 func NewApp(cfg Config, clock Clock) (*App, error) {
+	if cfg.MaxTTL < 0 || cfg.MaxTTL > hardMaxTTL {
+		return nil, fmt.Errorf("max TTL %s must be between 0 and %s", cfg.MaxTTL, hardMaxTTL)
+	}
+	maxTTL := cfg.MaxTTL
+	if maxTTL == 0 {
+		maxTTL = defaultMaxTTL
+	}
+
+	// Production mode fail-closed: when not sandbox and Prod is enabled,
+	// require explicit -api-key, -key, -store.
+	if !cfg.Sandbox && cfg.Prod {
+		if cfg.APIKey == "" {
+			return nil, fmt.Errorf("production mode requires -api-key (ATLAS_API_KEY)")
+		}
+		if cfg.KeyPath == "" {
+			return nil, fmt.Errorf("production mode requires -key (ATLAS_KEY) for key persistence")
+		}
+		if cfg.StorePath == "" {
+			return nil, fmt.Errorf("production mode requires -store (ATLAS_STORE) for durable state")
+		}
+	}
+
 	td, err := spiffeid.TrustDomainFromString(cfg.Domain)
 	if err != nil {
 		return nil, fmt.Errorf("trust domain %q: %w", cfg.Domain, err)
@@ -137,13 +178,18 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	}
 	const keyID = "authority-key-1"
 
+	mode := cfg.Mode
+	if mode == "" {
+		mode = "open"
+	}
+
 	var permsSource issuance.PermissionSource
 	if cfg.PermissionsFile != "" {
 		fileSrc, err := NewFilePermissionSource(cfg.PermissionsFile)
 		if err != nil {
 			return nil, fmt.Errorf("load permissions file %q: %w", cfg.PermissionsFile, err)
 		}
-		switch cfg.Mode {
+		switch mode {
 		case "strict":
 			permsSource = strictPermissionSource{inner: fileSrc}
 		case "sandbox":
@@ -151,7 +197,7 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 		case "open":
 			permsSource = fileSrc
 		default:
-			return nil, fmt.Errorf("unknown mode %q: must be open, strict, or sandbox", cfg.Mode)
+			return nil, fmt.Errorf("unknown mode %q: must be open, strict, or sandbox", mode)
 		}
 	} else {
 		// Fallback to global grant set (v1 behavior)
@@ -165,7 +211,7 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	authority, err := issuance.NewAuthority(
 		record.Signer{Key: key, KeyID: keyID},
 		permsSource,
-		issuance.NoBinding{}, issuance.RandomMinter{}, clock, "open")
+		issuance.NoBinding{}, issuance.RandomMinter{}, clock, mode, maxTTL)
 	if err != nil {
 		return nil, err
 	}
@@ -196,14 +242,31 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	if err := store.Load(); err != nil {
 		return nil, fmt.Errorf("load store %q: %w", cfg.StorePath, err)
 	}
+
+	// CORS: only emit Access-Control-Allow-Origin when explicitly configured.
+	// Production default: no CORS header (fail-closed). Sandbox: require explicit origin.
 	allowOrigin := cfg.AllowOrigin
-	if allowOrigin == "" {
-		allowOrigin = "*"
+
+	// Rate limiter: default to 60 RPM in sandbox, 0 (off) in production unless explicitly set.
+	rateLimitRPM := cfg.RateLimitRPM
+	if rateLimitRPM == 0 && cfg.Sandbox {
+		rateLimitRPM = 60
 	}
 	var limiter *rateLimiter
-	if cfg.RateLimitRPM > 0 {
-		limiter = newRateLimiter(cfg.RateLimitRPM, clock)
+	if rateLimitRPM > 0 {
+		limiter = newRateLimiter(rateLimitRPM, clock)
 	}
+
+	// Session limits: lower in sandbox for public demo, higher in production for single-tenant.
+	maxSessions := defaultMaxSessions
+	maxDelegations := defaultMaxDelegations
+	maxAuditEntries := defaultMaxAuditEntries
+	if cfg.Sandbox {
+		maxSessions = sandboxMaxSessions
+		maxDelegations = sandboxMaxDelegations
+		maxAuditEntries = sandboxMaxAuditEntries
+	}
+
 	app := &App{
 		clock: clock, domain: td, keyID: keyID, apiKey: cfg.APIKey,
 		pubKey: &key.PublicKey, pubKeyHex: publicKeyHex(&key.PublicKey), listID: listID,
@@ -211,13 +274,17 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 		policy: policy, revWindow: revWindow,
 		allowOrigin: allowOrigin, limiter: limiter, trustProxy: cfg.TrustProxy,
 		logRequests: cfg.LogRequests, logVerbose: cfg.LogVerbose,
-		mode:     cfg.Mode,
-		sessions: map[string]*Session{},
-		activity: newActivityLog(),
+		keyPersistent:   cfg.KeyPath != "",
+		mode:            mode,
+		sandbox:         cfg.Sandbox,
+		maxSessions:     maxSessions,
+		maxDelegations:  maxDelegations,
+		maxAuditEntries: maxAuditEntries,
+		sessions:        map[string]*Session{},
+		activity:        newActivityLog(),
 	}
 	// The default session carries the durable store — this is the pre-existing
-	// single-graph behaviour, unchanged for every client that does not opt into
-	// a session.
+	// single-graph behaviour, unchanged for every client that does not send a session id (CLI, SDKs, MCP, tests).
 	app.def = &Session{
 		ID: "default", created: clock.Now(), lastSeen: clock.Now(),
 		store: store, provider: provider, revoked: map[string]record.InstanceID{},
@@ -359,10 +426,14 @@ func (a *App) Issue(s *Session, principal, delegate string, scope []string, ttl 
 	}
 	asrt := res.Record.Read()
 	inst := asrt.Instance.String()
-	s.store.AddDelegation(&Delegation{
+	delegation := &Delegation{
 		Instance: inst, Principal: principal, Delegate: delegate, Scope: scope,
 		IssuedAt: asrt.IssuedAt, ExpiresAt: asrt.Expiration,
-	})
+	}
+	if !s.store.AddDelegation(delegation) {
+		s.store.Audit(AuditEvent{Time: a.clock.Now(), Type: "issue.refused", Principal: principal, Delegate: delegate, Detail: "session delegation limit reached"})
+		return nil, &apiError{Status: 422, Message: "issuance refused: session delegation limit reached", Refused: true}
+	}
 	s.store.Audit(AuditEvent{Time: a.clock.Now(), Type: "issue", Principal: principal, Delegate: delegate, Instance: inst})
 	a.activity.record(actIssued, a.clock.Now())
 	return &IssueResult{

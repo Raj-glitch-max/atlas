@@ -168,18 +168,25 @@ func TestOperationalPrometheusMetrics(t *testing.T) {
 	// Trigger auth denied (401)
 	resp, _ := http.Post(ts.URL+"/issue", "application/json", strings.NewReader(`{}`))
 	resp.Body.Close()
-	// Trigger rate limit (429) after burst=1
-	post(t, ts.URL+"/verify", verifyReq{Record: "a"})
-	resp, _ = http.Post(ts.URL+"/verify", "application/json", strings.NewReader(`{"record":"a"}`))
-	resp.Body.Close()
+	// Trigger rate limit (429) after burst=1 (authenticated requests still hit rate limiter)
+	for i := 0; i < 2; i++ {
+		req, _ := http.NewRequest("POST", ts.URL+"/verify", strings.NewReader(`{"record":"a"}`))
+		req.Header.Set("Authorization", "Bearer secret")
+		req.Header.Set("Content-Type", "application/json")
+		r, _ := http.DefaultClient.Do(req)
+		r.Body.Close()
+	}
 
 	// Create one active session
 	req, _ := http.NewRequest("GET", ts.URL+"/delegations", nil)
+	req.Header.Set("Authorization", "Bearer secret")
 	req.Header.Set(sessionHeader, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	r2, _ := http.DefaultClient.Do(req)
 	r2.Body.Close()
 
-	mResp, err := http.Get(ts.URL + "/metrics")
+	mReq, _ := http.NewRequest("GET", ts.URL+"/metrics", nil)
+	mReq.Header.Set("Authorization", "Bearer secret")
+	mResp, err := http.DefaultClient.Do(mReq)
 	if err != nil {
 		t.Fatal(err)
 	}

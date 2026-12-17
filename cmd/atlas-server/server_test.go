@@ -183,7 +183,15 @@ func TestMetricsLatencyHistogram(t *testing.T) {
 }
 
 func TestCORSPreflight(t *testing.T) {
-	_, ts, _ := newTestServer(t)
+	// CORS is fail-closed: only enabled when AllowOrigin is explicitly configured.
+	clk := &fixedClock{t: time.Unix(1_800_000_000, 0).UTC()}
+	app, err := NewApp(Config{Domain: "domain-a.test", AllowOrigin: "*"}, clk)
+	if err != nil {
+		t.Fatalf("NewApp: %v", err)
+	}
+	ts := httptest.NewServer(app.Router())
+	t.Cleanup(ts.Close)
+
 	req, _ := http.NewRequest(http.MethodOptions, ts.URL+"/verify", nil)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

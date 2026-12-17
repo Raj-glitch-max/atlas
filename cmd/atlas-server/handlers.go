@@ -15,27 +15,45 @@ import (
 	"github.com/spiffe/go-spiffe/v2/svid/x509svid"
 )
 
-// Router builds the HTTP handler for the API. CORS is permissive by design in
-// v1 so the local UI (a different origin) can call it; a real deployment
-// pins allowed origins via config.
+// Router builds the HTTP handler for the API.
+// Production mode: CORS only when explicitly configured, auth on all operational endpoints (only /health public).
+// Sandbox mode: /session enabled with rate limit + body cap, /metrics disabled unless API key is set.
 func (a *App) Router() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", a.handleHealth)
-	mux.HandleFunc("/readyz", a.handleReady)
-	mux.HandleFunc("/version", a.handleVersion)
+	mux.HandleFunc("/readyz", a.only(http.MethodGet, a.maybeRequireAuth(a.handleReady)))
+	mux.HandleFunc("/version", a.only(http.MethodGet, a.maybeRequireAuth(a.handleVersion)))
+
+	// Mutating endpoints: always rate-limited, auth when APIKey is set
 	mux.HandleFunc("/issue", a.only(http.MethodPost, a.limit(a.requireAuth(a.handleIssue))))
-	mux.HandleFunc("/verify", a.only(http.MethodPost, a.limit(a.handleVerify)))
 	mux.HandleFunc("/revoke", a.only(http.MethodPost, a.limit(a.requireAuth(a.handleRevoke))))
-	mux.HandleFunc("/delegations", a.only(http.MethodGet, a.handleDelegations))
-	mux.HandleFunc("/delegations/", a.only(http.MethodGet, a.handleDelegationByID))
-	mux.HandleFunc("/audit", a.only(http.MethodGet, a.handleAudit))
-	mux.HandleFunc("/graph", a.only(http.MethodGet, a.handleGraph))
-	mux.HandleFunc("/stats", a.only(http.MethodGet, a.handleStats))
-	mux.HandleFunc("/bundle", a.only(http.MethodGet, a.handleBundle))
+	// /verify: rate-limited always, auth when APIKey is set (production)
+	mux.HandleFunc("/verify", a.only(http.MethodPost, a.limit(a.maybeRequireAuth(a.handleVerify))))
+
+	// Read endpoints: auth when APIKey is set (production)
+	mux.HandleFunc("/delegations", a.only(http.MethodGet, a.maybeRequireAuth(a.handleDelegations)))
+	mux.HandleFunc("/delegations/", a.only(http.MethodGet, a.maybeRequireAuth(a.handleDelegationByID)))
+	mux.HandleFunc("/audit", a.only(http.MethodGet, a.maybeRequireAuth(a.handleAudit)))
+	mux.HandleFunc("/graph", a.only(http.MethodGet, a.maybeRequireAuth(a.handleGraph)))
+	mux.HandleFunc("/stats", a.only(http.MethodGet, a.maybeRequireAuth(a.handleStats)))
+	mux.HandleFunc("/bundle", a.only(http.MethodGet, a.maybeRequireAuth(a.handleBundle)))
 	mux.HandleFunc("/backup", a.only(http.MethodGet, a.requireAuth(a.handleBackup)))
-	mux.HandleFunc("/metrics", a.only(http.MethodGet, a.handleMetrics))
-	mux.HandleFunc("/activity", a.only(http.MethodGet, a.handleActivity))
-	mux.HandleFunc("/session", a.only(http.MethodPost, a.limit(a.handleSession)))
+	mux.HandleFunc("/activity", a.only(http.MethodGet, a.maybeRequireAuth(a.handleActivity)))
+
+	// /metrics: auth-protected when APIKey is set; disabled in unauthenticated sandbox mode.
+	if a.sandbox && a.apiKey == "" {
+		mux.HandleFunc("/metrics", a.only(http.MethodGet, func(w http.ResponseWriter, _ *http.Request) {
+			writeErr(w, &apiError{Status: http.StatusForbidden, Message: "metrics disabled in unauthenticated sandbox mode"})
+		}))
+	} else {
+		mux.HandleFunc("/metrics", a.only(http.MethodGet, a.maybeRequireAuth(a.handleMetrics)))
+	}
+
+	// /session: only available in sandbox mode, rate-limited + body-capped
+	if a.sandbox {
+		mux.HandleFunc("/session", a.only(http.MethodPost, a.limit(a.handleSession)))
+	}
+
 	return a.accessLog(a.securityHeaders(a.cors(mux)))
 }
 
@@ -54,12 +72,16 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 
 func (a *App) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", a.allowOrigin)
-		if a.allowOrigin != "*" {
-			w.Header().Add("Vary", "Origin")
+		// Only emit CORS headers when explicitly configured (allowOrigin != "").
+		// Production default: no CORS header (fail-closed).
+		if a.allowOrigin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", a.allowOrigin)
+			if a.allowOrigin != "*" {
+				w.Header().Add("Vary", "Origin")
+			}
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, "+sessionHeader)
 		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, "+sessionHeader)
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -78,9 +100,8 @@ func (a *App) only(method string, h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// requireAuth guards mutating endpoints with a bearer token when one is
-// configured; when no key is set the server is open (dev default). Read-only
-// endpoints are never guarded. Constant-time compare avoids token timing leaks.
+// requireAuth guards endpoints with a bearer token when one is configured.
+// Constant-time compare avoids token timing leaks.
 func (a *App) requireAuth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if a.apiKey != "" {
@@ -93,6 +114,15 @@ func (a *App) requireAuth(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// maybeRequireAuth applies requireAuth only when APIKey is set (production mode).
+// In sandbox mode (no APIKey), endpoints are open for the demo playground.
+func (a *App) maybeRequireAuth(h http.HandlerFunc) http.HandlerFunc {
+	if a.apiKey == "" {
+		return h
+	}
+	return a.requireAuth(h)
 }
 
 // ---- helpers ----
@@ -176,7 +206,6 @@ func (a *App) handleReady(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (a *App) handleVersion(w http.ResponseWriter, _ *http.Request) {
-	keyPersistent := a.keyID != "" && a.def != nil && a.def.store != nil
 	writeJSON(w, 200, map[string]any{
 		"service":        "atlas-server",
 		"version":        version,
@@ -187,7 +216,7 @@ func (a *App) handleVersion(w http.ResponseWriter, _ *http.Request) {
 		"revocationR":    a.revWindow.String(),
 		"singleHop":      true,
 		"federation":     "off",
-		"key_persistent": keyPersistent,
+		"key_persistent": a.keyPersistent,
 	})
 }
 
@@ -378,7 +407,22 @@ func (a *App) handleBackup(w http.ResponseWriter, r *http.Request) {
 // once, stores the id, and sends it as X-Atlas-Session on every later request.
 // Clients may equally generate their own 32-hex id; this endpoint exists so the
 // UI does not have to depend on crypto.randomUUID availability.
-func (a *App) handleSession(w http.ResponseWriter, _ *http.Request) {
+func (a *App) handleSession(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		if _, err := io.ReadAll(r.Body); err != nil {
+			var mbe *http.MaxBytesError
+			if errors.As(err, &mbe) {
+				writeErr(w, &apiError{
+					Status:  http.StatusRequestEntityTooLarge,
+					Message: fmt.Sprintf("request body exceeds the %d-byte limit", maxBodyBytes),
+				})
+				return
+			}
+			writeErr(w, badRequest("invalid request body: "+err.Error()))
+			return
+		}
+	}
 	id, err := newSessionID()
 	if err != nil {
 		writeErr(w, serverError("could not mint a session id: "+err.Error()))

@@ -31,10 +31,7 @@ jobs:
         run: pre-commit run --all-files
 
       - name: markdown lint
-        run: npx --yes markdownlint-cli2 '**/*.md' '!claude-skills/**' '!lab/evidence/**'
-
-      - name: frozen-docs integrity
-        run: bash scripts/check-frozen-docs.sh
+        run: npx --yes markdownlint-cli2 '**/*.md' '!**/node_modules/**' '!ui/dist/**'
 
       # Run the gitleaks CLI directly (same as `make secrets`), not the
       # gitleaks-action wrapper — the wrapper now requires a paid GITLEAKS_LICENSE

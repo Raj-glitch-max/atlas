@@ -11,7 +11,7 @@ There is no A→B→C chain — by design, not omission: multi-hop attenuation
 multiplies revocation and audit complexity, and the two-domain single-hop case
 is the one we can make bulletproof. If you need deep delegation chains today,
 look at Biscuit. (Multi-hop is a researched, deliberately deferred extension —
-`docs/discovery/`, DEFERRED D3–D4.)
+see `docs/product/DEFERRED.md` D3–D4.)
 
 ## 2. Two trust domains, no federation
 
@@ -62,8 +62,9 @@ this is and is not:
 - It **is** a sandbox boundary, sufficient for a shared public demo.
 - It is **not** multi-tenancy. There is no authentication behind a session id,
   no authorization model, no quota, and no durability — sessions are in-memory,
-  capped at 500, and evicted after 30 minutes idle. Anyone who learns a session
-  id has that session's state.
+  capped at 100 (with per-session caps of 200 delegations and 500 audit entries
+  in `-sandbox` mode), and evicted after 30 minutes idle. Anyone who learns a
+  session id has that session's state.
 - The authority key and trust material are **shared** across sessions by
   design: every visitor is issued by the same real authority.
 
@@ -182,8 +183,8 @@ One reference implementation of the **verification core** (Go, `internal/`).
 Client SDKs ship for **Go, Python, and TypeScript** (`sdk/`), but these are thin
 clients that mirror the server API — they are *not* independent re-implementations
 of the verifier, and no independent verifier implementation (Rust/Zig/…) exists
-yet. That distinction matters: the 30-vector language-neutral conformance suite
-(`tests/vectors`) exists precisely so that independent verifiers can appear and
+yet. That distinction matters: the 45-vector language-neutral conformance suite
+(`tests/vectors`: 10 verdict, 20 negative/adversarial, 15 revocation) exists precisely so that independent verifiers can appear and
 be shown to agree, byte-for-byte, before anyone relies on them. Until a second
 verifier passes the suite, cross-implementation agreement is a design goal, not a
 demonstrated fact (see the review stack item on differential-in-CI).

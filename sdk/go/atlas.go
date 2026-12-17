@@ -24,6 +24,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -135,14 +136,33 @@ func WithRetries(maxRetries int, baseDelay time.Duration) Option {
 	}
 }
 
+// WithAPIKeyFromEnv sets the bearer token from the ATLAS_API_KEY environment variable.
+// If the env var is not set, this is a no-op (the caller can still provide a key via WithAPIKey).
+func WithAPIKeyFromEnv() Option {
+	return func(c *Client) {
+		if c.apiKey == "" {
+			c.apiKey = os.Getenv("ATLAS_API_KEY")
+		}
+	}
+}
+
 // WithHTTPClient supplies a custom *http.Client (timeouts, transport, TLS).
 func WithHTTPClient(h *http.Client) Option { return func(c *Client) { c.http = h } }
 
-// New returns a client for the server at baseURL.
+// New returns a client for the server at baseURL. If baseURL is empty, it reads
+// ATLAS_API from the environment and falls back to http://127.0.0.1:8087.
+// ATLAS_API_KEY is used as the default bearer token unless overridden by WithAPIKey.
 func New(baseURL string, opts ...Option) *Client {
+	if baseURL == "" {
+		baseURL = os.Getenv("ATLAS_API")
+	}
+	if baseURL == "" {
+		baseURL = "http://127.0.0.1:8087"
+	}
 	c := &Client{
-		base: strings.TrimRight(baseURL, "/"),
-		http: &http.Client{Timeout: 8 * time.Second},
+		base:   strings.TrimRight(baseURL, "/"),
+		apiKey: os.Getenv("ATLAS_API_KEY"),
+		http:   &http.Client{Timeout: 8 * time.Second},
 	}
 	for _, o := range opts {
 		o(c)

@@ -1,7 +1,6 @@
 # Contributing
 
-Contributions are welcome. This is the only process document you need — branch
-strategy, commits, review, and the freeze rule all live here.
+Contributions are welcome. This document covers local setup, commands, repository layout, and commit conventions.
 
 ## 1. First-time setup
 
@@ -10,9 +9,7 @@ make init     # installs pre-commit + commit-msg hooks
 make help     # list all targets
 ```
 
-Toolchain: `go` (1.22+, see `go.mod`), `git`, `python3` + `pre-commit`, and
-`npx` (Node) for the markdown lint. Optionally `docker` and `gitleaks` — CI
-installs its own copy of the latter.
+Toolchain: `go` (see `go.mod`), `git`, `python3` + `pre-commit`, and `npx` (Node) for markdown lint. Optionally `gitleaks` — CI installs its own copy.
 
 ## 2. Day-to-day commands
 
@@ -20,46 +17,40 @@ installs its own copy of the latter.
 |---|---|
 | `make build` | `go build ./...` |
 | `make test` | `go test ./...` |
+| `make race` | `go test -race ./...` |
 | `make vet` | `go vet ./...` |
-| `make importlint` | Enforce dependency rules R1–R7 (see §7) |
+| `make fmtcheck` | Check `gofmt -l .` |
+| `make importlint` | Enforce dependency rules R1–R7 (see §6) |
 | `make lint` | pre-commit hooks on all files |
 | `make format` | Auto-fixing hooks only |
 | `make docs-lint` | Markdown lint (markdownlint-cli2) |
 | `make secrets` | Secret scan (gitleaks) |
-| `make check-frozen` | Verify frozen planning docs unchanged |
 | `make ci` | Everything above — the local equivalent of CI |
 | `make upgrade` | `pre-commit autoupdate` |
 
-Two things CI runs that `make ci` does not:
+Two things CI/benchmarks run separately:
 
 - **Coverage-guided fuzzing** — `go test ./internal/verify -run=XXX -fuzz=FuzzVerify -fuzztime=60s`.
   Run it locally before touching the verification core.
 - **Benchmarks** — `bash scripts/run-benchmarks.sh` regenerates
-  [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) with the machine's details
-  attached. Re-run it if you change anything on a hot path, and commit the
-  result.
+  [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) with the machine's details attached.
 
 ## 3. Repository layout
 
 ```text
-cmd/          binaries: atlas (CLI), atlas-server, atlas-mcp, atlas-{issue,verify,revoke}
-internal/     the engine — the six RFC-003 modules, the conformance definition:
-              record (M1) · issuance (M2) · verify (M3) · truststore (M4)
-              revstatus (M5) · revorigin (M6)
+cmd/          binaries: atlas (CLI), atlas-server, atlas-mcp
+internal/     the engine — six modules, with verify as the conformance definition:
+              record · issuance · verify · truststore · revstatus · revorigin · workload
 sdk/          zero-dependency clients: go, python, typescript
 examples/     runnable demos against the real engine, plus atlas-gate (reverse proxy)
 tests/        conformance kit, language-neutral vectors, acceptance tests, harness
-ui/           product site + operator console (Vite)
+ui/           product site + operator console (Vite + vanilla JS/CSS)
 deploy/       hardened container (distroless, nonroot) + compose
-docs/         architecture, product, engineering, planning, research, guides
-rfc/          architecture RFCs (RFC-000…003)
-agents/       reasoning framework + dated decision journal
-lab/          pre-registered SPIRE experiments (governed separately — see §8)
-scripts/      CI helpers: import lint, frozen-doc guard, benchmark capture
+docs/         architecture, product, engineering, guides, runbooks
+scripts/      CI helpers: import lint, benchmark capture
 ```
 
-**`internal/` is the load-bearing part.** Everything else composes it through
-public APIs only, and the import lint enforces that.
+**`internal/` is the load-bearing part.** Everything else composes it through public APIs only, and the import lint enforces that.
 
 ## 4. Branches and commits
 
@@ -76,77 +67,25 @@ docs: correct the benchmark methodology
 chore(ci): pin the gitleaks version
 ```
 
-Scope is optional; `!` marks a breaking change. Only the first line is enforced,
-so write a real body — explain *why*, not *what*.
+Scope is optional; `!` marks a breaking change. Write a clear body explaining *why*.
 
 ## 5. Pull requests
 
-Use the PR template. A PR is mergeable when:
+A PR is ready for review when:
 
 - `make ci` passes locally,
-- new behaviour has a test, and a change to the verification core has a
-  conformance vector,
-- any journal entry required by §6 is linked.
+- new behavior has tests, and any change to the verification core has a conformance vector.
 
-Changes to `internal/verify` carry a higher bar than the rest of the tree: it is
-the conformance definition, and a silent behaviour change there desynchronizes
-every implementation that trusts the vectors.
+Changes to `internal/verify` carry a higher bar than the rest of the tree: it is the conformance definition, and a silent behavior change there desynchronizes every implementation that trusts the vectors.
 
-## 6. Frozen planning documents
+## 6. Dependency rules (R1–R7)
 
-Some planning documents are **frozen** — their bytes are hash-pinned. The list
-is `scripts/frozen-docs.list`; the baseline is `FROZEN.sha256`; the guard is
-`make check-frozen`, wired into CI.
+`scripts/check-imports.sh` enforces the module dependency graph — which module may import which. Violations fail the build rather than review. The script self-tests (`--self-test`) so the checker itself is checked.
 
-Frozen today: the four `docs/research/` briefs,
-`docs/planning/P5_FALSIFICATION_EXPERIMENT.md`,
-`docs/planning/LEVEL0_1_FEASIBILITY_GATE.md`, the ten `docs/product/` specs
-anchored by `PRODUCT_DEFINITION.md`, the five `docs/engineering/` specs, and the
-five static `lab/` process docs. (`lab/EXPERIMENT_LOG.md` is append-only by
-design and deliberately *not* frozen — the log is meant to grow.)
+## 7. Security
 
-To change a frozen document:
+Do not open a public issue for a vulnerability. Follow the private disclosure process in [`SECURITY.md`](SECURITY.md).
 
-1. Record a **journal entry** at `agents/journal/<YYYY-MM-DD>-<slug>.md` per
-   `agents/GOVERNANCE.md`.
-2. Add a dated, reasoned change note to the document itself (lab docs: per
-   `lab/LAB_README.md` §12).
-3. Re-baseline: `make frozen-baseline`, and commit `FROZEN.sha256` alongside
-   the amendment.
+## 8. License
 
-A frozen doc changed without these steps fails CI. **Editing the hash baseline
-to silence the alarm is itself the violation being guarded against.**
-
-*Relocating* a frozen document is not an amendment: move it, update its path in
-`scripts/frozen-docs.list`, re-baseline, and record the move in a journal entry.
-The hash must come out identical — if it doesn't, you changed the content. See
-`agents/journal/2026-07-27-relocate-frozen-planning-docs.md` for a worked
-example.
-
-## 7. Dependency rules (R1–R7)
-
-`scripts/check-imports.sh` enforces the module dependency graph from RFC-003 —
-which module may import which. Violations fail the build rather than review.
-The script self-tests (`--self-test`) so the checker itself is checked.
-
-## 8. Boundaries
-
-- **`lab/`** runs pre-registered experiments and records evidence. It does not
-  implement product code or choose technologies. Experiment logs are
-  append-only.
-- **`rfc/`** is a record of accepted architecture decisions. Don't add new RFCs
-  under current governance; use the journal and the freeze process instead.
-- **`agents/journal/`** preserves disagreement instead of smoothing it into
-  consensus. Overrides are allowed, but recorded with reasoning and the
-  conditions under which they'd be reconsidered.
-
-## 9. Security
-
-Do not open a public issue for a vulnerability. Follow the private disclosure
-process in [`SECURITY.md`](SECURITY.md).
-
-## 10. License
-
-Atlas is licensed under the [Apache License 2.0](LICENSE). Contributions are
-accepted under the same license. See [`NOTICE`](NOTICE) for attribution and
-third-party dependency licenses.
+Atlas is licensed under the [Apache License 2.0](LICENSE). Contributions are accepted under the same license. See [`NOTICE`](NOTICE) for attribution and third-party dependency licenses.

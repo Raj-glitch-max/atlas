@@ -22,8 +22,7 @@ commands.
 
 ## 1. Backend → Railway
 
-Railway builds `deploy/Dockerfile` and injects a `PORT` at runtime.
-`railway.json` already points at the right Dockerfile and health check.
+Deployments build `deploy/Dockerfile` and inject `PORT` at runtime (see also `render.yaml` for Render Blueprints).
 
 ```sh
 npm i -g @railway/cli
@@ -171,9 +170,8 @@ Railway:            ATLAS_ALLOW_ORIGIN = https://atlas.pages.dev
 Cloudflare Pages:   VITE_ATLAS_API     = https://atlas.up.railway.app
 ```
 
-If `ATLAS_ALLOW_ORIGIN` is left unset it defaults to `*`, which works but is
-worth pinning once the Pages domain is stable. The server also allows the
-`X-Atlas-Session` header, which the UI needs for per-visitor isolation.
+Note that `ATLAS_ALLOW_ORIGIN` is **not** set to `*` by default (CORS headers are omitted unless explicitly configured). The server also allows the
+`X-Atlas-Session` header, which the UI needs for per-visitor isolation in `-sandbox` mode.
 
 ---
 

@@ -27,13 +27,16 @@ func main() {
 	domain := flag.String("trust-domain", envOr("ATLAS_TRUST_DOMAIN", "domain-a.test"), "server trust domain (issued principals must belong to it)")
 	store := flag.String("store", envOr("ATLAS_STORE", ""), "path to a durable state file (default: in-memory only)")
 	keyPath := flag.String("key", envOr("ATLAS_KEY", ""), "path to the authority key (PEM); created if absent. Needed for records to survive restarts")
-	apiKey := flag.String("api-key", envOr("ATLAS_API_KEY", ""), "if set, /issue and /revoke require Authorization: Bearer <key>")
+	apiKey := flag.String("api-key", envOr("ATLAS_API_KEY", ""), "if set, all operational endpoints (except /health) require Authorization: Bearer <key>")
 	grant := flag.String("grant", envOr("ATLAS_GRANT", ""), "comma-separated scopes a principal may delegate (default: a built-in demo set)")
 	permissionsFile := flag.String("permissions", envOr("ATLAS_PERMISSIONS", ""), "path to JSON file mapping SPIFFE IDs to permission sets (per-principal attenuation)")
 	mode := flag.String("mode", envOr("ATLAS_MODE", "open"), "issuance mode: open (default), strict (principal must have permissions), sandbox (self-delegation only)")
-	allowOrigin := flag.String("allow-origin", envOr("ATLAS_ALLOW_ORIGIN", ""), "CORS allowed origin for browser clients (default: * — pin to your UI origin in production)")
+	maxTTL := flag.Duration("max-ttl", envDuration("ATLAS_MAX_TTL", defaultMaxTTL), "maximum delegation TTL on issuance (ceiling: 720h / 30d)")
+	sandbox := flag.Bool("sandbox", envBool("ATLAS_SANDBOX", false), "enable public sandbox mode (/session endpoint, 60 RPM default rate limit, lower session caps)")
+	prod := flag.Bool("prod", envBool("ATLAS_PROD", false), "enforce fail-closed production requirements (-api-key, -key, -store required; also implied when PORT is set)")
+	allowOrigin := flag.String("allow-origin", envOr("ATLAS_ALLOW_ORIGIN", ""), "CORS allowed origin for browser clients (default: none — CORS headers omitted unless set)")
 	trustProxy := flag.Bool("trust-proxy", envBool("ATLAS_TRUST_PROXY", false), "derive the client IP from X-Forwarded-For (REQUIRED behind a PaaS/CDN, unsafe when exposed directly)")
-	rateLimit := flag.Int("rate-limit", envInt("ATLAS_RATE_LIMIT", 0), "per-IP requests/min on /issue and /revoke (0 = unlimited)")
+	rateLimit := flag.Int("rate-limit", envInt("ATLAS_RATE_LIMIT", 0), "per-IP requests/min on /issue, /revoke, /verify, /session (0 = unlimited; sandbox defaults to 60)")
 	tlsCert := flag.String("tls-cert", envOr("ATLAS_TLS_CERT", ""), "path to a TLS certificate (PEM); enables HTTPS when set with -tls-key")
 	tlsKey := flag.String("tls-key", envOr("ATLAS_TLS_KEY", ""), "path to the TLS private key (PEM)")
 
@@ -110,6 +113,25 @@ func main() {
 		log.Fatal("atlas-server: -mtls cannot be used with -tls-cert/-tls-key")
 	}
 
+	isProd := !*sandbox && (*prod || os.Getenv("PORT") != "")
+	if isProd {
+		if *apiKey == "" {
+			log.Fatal("atlas-server: production mode requires -api-key (ATLAS_API_KEY)")
+		}
+		if *keyPath == "" {
+			log.Fatal("atlas-server: production mode requires -key (ATLAS_KEY) for key persistence")
+		}
+		if *store == "" {
+			log.Fatal("atlas-server: production mode requires -store (ATLAS_STORE) for durable state")
+		}
+	} else if *sandbox {
+		if os.Getenv("PORT") != "" && *allowOrigin == "" {
+			log.Fatal("atlas-server: sandbox mode with PORT set requires explicit -allow-origin (ATLAS_ALLOW_ORIGIN)")
+		}
+		log.Printf("atlas-server: SANDBOX mode enabled (/session active, 60 RPM default limit, /metrics disabled unless -api-key is set)")
+	} else if *apiKey == "" || *keyPath == "" || *store == "" {
+		log.Printf("atlas-server: WARNING — running in local dev mode without -api-key/-key/-store; NOT safe for production (set -prod or PORT to fail closed)")
+	}
 	if *grant != "" {
 		grantSet = nil
 		for _, s := range strings.Split(*grant, ",") {
@@ -119,19 +141,22 @@ func main() {
 		}
 	}
 	app, err := NewApp(Config{
-		Domain:          *domain,
-		StorePath:       *store,
-		KeyPath:         *keyPath,
-		APIKey:          *apiKey,
-		Grant:           grantSet,
-		PermissionsFile: *permissionsFile,
-		Mode:            *mode,
-		AllowOrigin:     *allowOrigin,
-		RateLimitRPM:    *rateLimit,
-		TrustProxy:      *trustProxy,
-		LogRequests:     *logReq,
-		LogVerbose:      *logVerbose,
+		Domain:           *domain,
+		StorePath:        *store,
+		KeyPath:          *keyPath,
+		APIKey:           *apiKey,
+		Grant:            grantSet,
+		PermissionsFile:  *permissionsFile,
+		Mode:             *mode,
+		MaxTTL:           *maxTTL,
+		AllowOrigin:      *allowOrigin,
+		RateLimitRPM:     *rateLimit,
+		TrustProxy:       *trustProxy,
+		LogRequests:      *logReq,
+		LogVerbose:       *logVerbose,
 		RevocationWindow: *revWindow,
+		Prod:             isProd,
+		Sandbox:          *sandbox,
 	}, systemClock{})
 	if err != nil {
 		log.Fatalf("atlas-server: %v", err)
@@ -156,7 +181,7 @@ func main() {
 		log.Printf("atlas-server: authority key at %s", *keyPath)
 	}
 	if *apiKey != "" {
-		log.Printf("atlas-server: mutating endpoints require a bearer token")
+		log.Printf("atlas-server: all operational endpoints (except /health) require a bearer token")
 	}
 	if *permissionsFile != "" {
 		log.Printf("atlas-server: per-principal permissions from %s (mode: %s)", *permissionsFile, *mode)

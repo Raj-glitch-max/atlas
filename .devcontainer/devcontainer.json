@@ -1,7 +1,6 @@
 {
   "name": "Atlas",
-  "build": { "dockerfile": "../Dockerfile", "context": ".." },
-  "remoteUser": "root",
+  "image": "mcr.microsoft.com/devcontainers/go:1.24",
   "postCreateCommand": "make init",
   "customizations": {
     "vscode": {

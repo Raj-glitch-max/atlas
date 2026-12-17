@@ -1,4 +1,4 @@
-# deploy — the Atlas product stack
+ # deploy — the Atlas product stack
 
 Containerized Atlas Server (durable), with Prometheus scraping its real
 `/metrics` and Grafana for dashboards. This is the **deployable product** —
@@ -45,3 +45,4 @@ docker compose -f deploy/docker-compose.yml config >/dev/null && echo valid
 - TLS termination (front with a reverse proxy, or add server TLS).
 - Latency histogram buckets in `/metrics` (currently counters + snapshot-age
   gauge).
+
