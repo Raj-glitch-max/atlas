@@ -44,6 +44,30 @@ func TestCORSOmittedWhenUnset(t *testing.T) {
 	if got := rec.Header().Get("Vary"); got != "Origin" {
 		t.Fatalf("Vary = %q, want Origin", got)
 	}
+
+	appMulti, err := NewApp(Config{Domain: "domain-a.test", AllowOrigin: "https://a.example, https://b.example"}, clk)
+	if err != nil {
+		t.Fatalf("NewApp multi: %v", err)
+	}
+	for _, tc := range []struct {
+		origin string
+		want   string
+	}{
+		{origin: "https://a.example", want: "https://a.example"},
+		{origin: "https://b.example", want: "https://b.example"},
+		{origin: "https://evil.example", want: ""},
+	} {
+		r := httptest.NewRequest(http.MethodOptions, "/verify", nil)
+		r.Header.Set("Origin", tc.origin)
+		w := httptest.NewRecorder()
+		appMulti.Router().ServeHTTP(w, r)
+		if got := w.Header().Get("Access-Control-Allow-Origin"); got != tc.want {
+			t.Fatalf("multi origin(%q) = %q, want %q", tc.origin, got, tc.want)
+		}
+		if got := w.Header().Get("Vary"); got != "Origin" {
+			t.Fatalf("multi origin(%q) Vary = %q, want Origin", tc.origin, got)
+		}
+	}
 }
 
 func TestAPIKeyProtectsAllOperationalEndpoints(t *testing.T) {

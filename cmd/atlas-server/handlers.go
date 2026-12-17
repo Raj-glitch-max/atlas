@@ -72,15 +72,28 @@ func (a *App) securityHeaders(next http.Handler) http.Handler {
 
 func (a *App) cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Only emit CORS headers when explicitly configured (allowOrigin != "").
+		// Only emit CORS headers when explicitly configured.
 		// Production default: no CORS header (fail-closed).
-		if a.allowOrigin != "" {
-			w.Header().Set("Access-Control-Allow-Origin", a.allowOrigin)
-			if a.allowOrigin != "*" {
+		if len(a.allowedOrigins) > 0 {
+			origin := ""
+			if len(a.allowedOrigins) == 1 {
+				origin = a.allowedOrigins[0]
+			} else if reqOrigin := r.Header.Get("Origin"); reqOrigin != "" {
+				for _, allowed := range a.allowedOrigins {
+					if allowed == "*" || allowed == reqOrigin {
+						origin = allowed
+						break
+					}
+				}
+			}
+			if len(a.allowedOrigins) > 1 || a.allowedOrigins[0] != "*" {
 				w.Header().Add("Vary", "Origin")
 			}
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, "+sessionHeader)
+			if origin != "" {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, "+sessionHeader)
+			}
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

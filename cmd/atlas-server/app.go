@@ -13,6 +13,7 @@ package main
 import (
 	"crypto/ecdsa"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -101,26 +102,26 @@ type Config struct {
 // transport config. All mutable per-caller state (delegation store, audit log,
 // revoked set, signed snapshot) lives in a Session.
 type App struct {
-	clock         Clock
-	domain        spiffeid.TrustDomain
-	keyID         string
-	pubKey        *ecdsa.PublicKey
-	pubKeyHex     string
-	listID        string
-	apiKey        string
-	authority     *issuance.Authority
-	trust         *truststore.Store
-	publisher     *revstatus.Publisher
-	policy        verify.Policy
-	revWindow     time.Duration
-	allowOrigin   string
-	limiter       *rateLimiter
-	trustProxy    bool
-	logRequests   bool
-	logVerbose    bool
-	keyPersistent bool
-	mode          string // "open", "strict", "sandbox"
-	sandbox       bool   // when true: demo mode with /session, rate limits, lower caps
+	clock          Clock
+	domain         spiffeid.TrustDomain
+	keyID          string
+	pubKey         *ecdsa.PublicKey
+	pubKeyHex      string
+	listID         string
+	apiKey         string
+	authority      *issuance.Authority
+	trust          *truststore.Store
+	publisher      *revstatus.Publisher
+	policy         verify.Policy
+	revWindow      time.Duration
+	allowedOrigins []string
+	limiter        *rateLimiter
+	trustProxy     bool
+	logRequests    bool
+	logVerbose     bool
+	keyPersistent  bool
+	mode           string // "open", "strict", "sandbox"
+	sandbox        bool   // when true: demo mode with /session, rate limits, lower caps
 
 	// Session limits (set in NewApp based on sandbox mode)
 	maxSessions     int
@@ -244,8 +245,14 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	}
 
 	// CORS: only emit Access-Control-Allow-Origin when explicitly configured.
-	// Production default: no CORS header (fail-closed). Sandbox: require explicit origin.
-	allowOrigin := cfg.AllowOrigin
+	// Production default: no CORS header (fail-closed). Comma-separated origins
+	// are supported so multiple UI origins can share one backend.
+	var allowedOrigins []string
+	for _, o := range strings.Split(cfg.AllowOrigin, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			allowedOrigins = append(allowedOrigins, o)
+		}
+	}
 
 	// Rate limiter: default to 60 RPM in sandbox, 0 (off) in production unless explicitly set.
 	rateLimitRPM := cfg.RateLimitRPM
@@ -272,7 +279,7 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 		pubKey: &key.PublicKey, pubKeyHex: publicKeyHex(&key.PublicKey), listID: listID,
 		authority: authority, trust: trust, publisher: publisher,
 		policy: policy, revWindow: revWindow,
-		allowOrigin: allowOrigin, limiter: limiter, trustProxy: cfg.TrustProxy,
+		allowedOrigins: allowedOrigins, limiter: limiter, trustProxy: cfg.TrustProxy,
 		logRequests: cfg.LogRequests, logVerbose: cfg.LogVerbose,
 		keyPersistent:   cfg.KeyPath != "",
 		mode:            mode,
