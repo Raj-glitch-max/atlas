@@ -172,8 +172,8 @@ func (e *WorkloadError) Unwrap() error {
 }
 
 func (e *WorkloadError) Is(target error) bool {
-	if te, ok := target.(*WorkloadError); ok {
-		return e.Code == te.Code
+	if targetErr, ok := target.(*WorkloadError); ok {
+		return e.Code == targetErr.Code
 	}
 	return false
 }

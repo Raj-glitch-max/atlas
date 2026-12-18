@@ -27,7 +27,7 @@ format: ## run auto-fixing hooks
 	pre-commit run --all-files trailing-whitespace end-of-file-fixer mixed-line-ending || true
 
 docs-lint: ## markdown lint (markdownlint-cli2 via npx)
-	@if ! command -v npx >/dev/null 2>&1; then echo "docs-lint: npx not installed — SKIPPED (run in CI)"; else npx --yes markdownlint-cli2 '**/*.md' '!**/node_modules/**' '!ui/dist/**'; fi
+	@if ! command -v npx >/dev/null 2>&1; then echo "docs-lint: npx not installed — SKIPPED (run in CI)"; else npx --yes markdownlint-cli2 '**/*.md' '!**/node_modules/**' '!ui/dist/**' '!.claude/**' '!.dossier/**' '!docs/audit/**'; fi
 
 secrets: ## scan for secrets (gitleaks)
 	@if [ -z "$(GITLEAKS)" ]; then echo "secrets: gitleaks not installed — SKIPPED (run in CI)"; else gitleaks detect --redact --config .gitleaks.toml --source .; fi

@@ -350,7 +350,7 @@ function initScrollEffects(probePromise) {
 
   // Weighted inertia wheel & anchor scroller (zero deps)
   let targetY = scrollY;
-  let currentY = scrollY;
+  let curY = scrollY;
   let wheelActive = false;
 
   const maxScroll = () => Math.max(0, document.documentElement.scrollHeight - innerHeight);
@@ -368,24 +368,24 @@ function initScrollEffects(probePromise) {
   };
 
   const stepScroll = () => {
-    const diff = targetY - currentY;
+    const diff = targetY - curY;
     if (Math.abs(diff) < 0.45) {
-      currentY = targetY;
-      window.scrollTo(0, currentY);
-      updateScrollVisuals(currentY);
+      curY = targetY;
+      window.scrollTo(0, curY);
+      updateScrollVisuals(curY);
       wheelActive = false;
       return;
     }
-    currentY += diff * 0.11;
-    window.scrollTo(0, currentY);
-    updateScrollVisuals(currentY);
+    curY += diff * 0.11;
+    window.scrollTo(0, curY);
+    updateScrollVisuals(curY);
     requestAnimationFrame(stepScroll);
   };
 
   const scrollToSmooth = (y) => {
     targetY = Math.min(maxScroll(), Math.max(0, y));
     if (!wheelActive) {
-      currentY = scrollY;
+      curY = scrollY;
       wheelActive = true;
       requestAnimationFrame(stepScroll);
     }
@@ -399,7 +399,7 @@ function initScrollEffects(probePromise) {
     if (canInnerScroll(e.target, e.deltaY)) return;
     e.preventDefault();
     const mult = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? innerHeight * 0.85 : 1;
-    if (!wheelActive) currentY = scrollY;
+    if (!wheelActive) curY = scrollY;
     targetY = Math.min(maxScroll(), Math.max(0, (wheelActive ? targetY : scrollY) + e.deltaY * mult));
     if (!wheelActive) {
       wheelActive = true;
@@ -409,7 +409,7 @@ function initScrollEffects(probePromise) {
 
   addEventListener("scroll", () => {
     if (!wheelActive) {
-      currentY = scrollY;
+      curY = scrollY;
       targetY = scrollY;
       updateScrollVisuals(scrollY);
     }
