@@ -8,6 +8,10 @@ global:
 
 scrape_configs:
   - job_name: atlas-server
+    # When ATLAS_API_KEY is set in production mode, /metrics requires bearer auth:
+    # authorization:
+    #   type: Bearer
+    #   credentials: "<your ATLAS_API_KEY>"
     static_configs:
       - targets: ["atlas-server:8087"]
   - job_name: prometheus

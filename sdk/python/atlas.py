@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from enum import Enum
@@ -40,6 +41,10 @@ class Decision(str, Enum):
 class AtlasError(Exception):
     """Raised when the server returns an error or is unreachable."""
 
+    def __init__(self, message: str, status: int = 0) -> None:
+        super().__init__(message)
+        self.status = status
+
 
 @dataclass
 class Grant:
@@ -49,13 +54,18 @@ class Grant:
     delegate: str
     scope: list[str]
     expires_at: str
+    issued_at: str = ""
 
     @classmethod
     def _from(cls, d: dict[str, Any]) -> "Grant":
         return cls(
-            record=d["record"], instance=d["instance"],
-            principal=d.get("principal", ""), delegate=d.get("delegate", ""),
-            scope=d.get("scope", []), expires_at=d.get("expiresAt", ""),
+            record=d["record"],
+            instance=d["instance"],
+            principal=d.get("principal", ""),
+            delegate=d.get("delegate", ""),
+            scope=d.get("scope", []),
+            expires_at=d.get("expiresAt", ""),
+            issued_at=d.get("issuedAt", ""),
         )
 
 
@@ -64,6 +74,7 @@ class TraceEntry:
     check: str
     outcome: str
     cause: str
+    detail: str = ""
 
 
 @dataclass
@@ -81,18 +92,32 @@ class VerifyResult:
             accept=bool(d.get("accept")),
             causes=d.get("causes") or [],
             latency_micros=int(d.get("latencyMicros", 0)),
-            trace=[TraceEntry(t.get("check", ""), t.get("outcome", ""), t.get("cause", "")) for t in d.get("trace") or []],
+            trace=[
+                TraceEntry(
+                    t.get("check", ""),
+                    t.get("outcome", ""),
+                    t.get("cause", ""),
+                    t.get("detail", ""),
+                )
+                for t in d.get("trace") or []
+            ],
         )
 
 
 class AtlasClient:
     """A thin HTTP client for the Atlas Server."""
 
-    def __init__(self, base_url: str | None = None,
-                 api_key: str | None = None, timeout: float = 8.0) -> None:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        timeout: float = 8.0,
+        session_id: str | None = None,
+    ) -> None:
         url = base_url or os.getenv("ATLAS_API") or "http://127.0.0.1:8087"
         self.base = url.rstrip("/")
         self.api_key = api_key if api_key is not None else os.getenv("ATLAS_API_KEY")
+        self.session_id = session_id if session_id is not None else os.getenv("ATLAS_SESSION")
         self.timeout = timeout
 
     # -- core --
@@ -103,6 +128,8 @@ class AtlasClient:
         req.add_header("Content-Type", "application/json")
         if self.api_key:
             req.add_header("Authorization", "Bearer " + self.api_key)
+        if self.session_id:
+            req.add_header("X-Atlas-Session", self.session_id)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 raw = resp.read()
@@ -112,7 +139,7 @@ class AtlasClient:
                 msg = json.loads(raw).get("error", raw.decode())
             except Exception:
                 msg = raw.decode(errors="replace")
-            raise AtlasError(f"{e.code}: {msg}") from None
+            raise AtlasError(f"{e.code}: {msg}", status=e.code) from None
         except urllib.error.URLError as e:
             raise AtlasError(f"atlas-server unreachable at {self.base} ({e.reason})") from None
         return json.loads(raw) if raw else {}
@@ -125,14 +152,27 @@ class AtlasClient:
         except AtlasError:
             return False
 
-    def version(self) -> dict:
+    def ready(self) -> bool:
+        try:
+            return bool(self._call("GET", "/readyz").get("ready"))
+        except AtlasError:
+            return False
+
+    def version(self) -> dict[str, Any]:
         return self._call("GET", "/version")
 
-    def issue(self, principal: str, delegate: str, scope: list[str],
-              ttl_seconds: int = 3600) -> Grant:
+    def issue(
+        self,
+        principal: str,
+        delegate: str,
+        scope: list[str],
+        ttl_seconds: int = 3600,
+    ) -> Grant:
         return Grant._from(self._call("POST", "/issue", {
-            "principal": principal, "delegate": delegate,
-            "scope": scope, "ttlSeconds": ttl_seconds,
+            "principal": principal,
+            "delegate": delegate,
+            "scope": scope,
+            "ttlSeconds": ttl_seconds,
         }))
 
     def verify(self, record: str) -> VerifyResult:
@@ -141,17 +181,47 @@ class AtlasClient:
     def revoke(self, instance: str) -> None:
         self._call("POST", "/revoke", {"instance": instance})
 
-    def delegations(self) -> list[dict]:
-        return self._call("GET", "/delegations").get("delegations", [])
+    def delegations(
+        self,
+        revoked: bool | None = None,
+        principal: str | None = None,
+        delegate: str | None = None,
+    ) -> list[dict[str, Any]]:
+        params: dict[str, str] = {}
+        if revoked is not None:
+            params["revoked"] = "true" if revoked else "false"
+        if principal:
+            params["principal"] = principal
+        if delegate:
+            params["delegate"] = delegate
+        qs = urllib.parse.urlencode(params)
+        path = f"/delegations?{qs}" if qs else "/delegations"
+        return self._call("GET", path).get("delegations", [])
 
-    def audit(self, limit: int = 50) -> list[dict]:
-        return self._call("GET", f"/audit?limit={limit}").get("events", [])
+    def delegation(self, instance: str) -> dict[str, Any]:
+        return self._call("GET", "/delegations/" + urllib.parse.quote(instance, safe=""))
 
-    def graph(self) -> dict:
+    def audit(self, limit: int = 50, event_type: str | None = None) -> list[dict[str, Any]]:
+        params: dict[str, str] = {"limit": str(limit)}
+        if event_type:
+            params["type"] = event_type
+        qs = urllib.parse.urlencode(params)
+        return self._call("GET", f"/audit?{qs}").get("events", [])
+
+    def graph(self) -> dict[str, Any]:
         return self._call("GET", "/graph")
 
-    def stats(self) -> dict:
+    def stats(self) -> dict[str, Any]:
         return self._call("GET", "/stats")
+
+    def bundle(self) -> dict[str, Any]:
+        return self._call("GET", "/bundle")
+
+    def activity(self) -> dict[str, Any]:
+        return self._call("GET", "/activity")
+
+    def create_session(self) -> dict[str, Any]:
+        return self._call("POST", "/session")
 
 
 __all__ = ["AtlasClient", "Grant", "VerifyResult", "TraceEntry", "Decision", "AtlasError"]

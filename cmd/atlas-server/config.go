@@ -27,6 +27,7 @@ type fileConfig struct {
 	LogRequests      *bool    `json:"logRequests"`
 	LogVerbose       *bool    `json:"logVerbose"`
 	RevocationWindow string   `json:"revocationR"`
+	RequirePresenter *bool    `json:"requirePresenter"`
 }
 
 func loadFileConfig(path string) (*fileConfig, error) {

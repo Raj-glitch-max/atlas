@@ -8,6 +8,7 @@ export const STAGES = [
   ["03", "Freshness"],
   ["04", "Scope"],
   ["05", "Revocation"],
+  ["06", "Presenter binding"],
 ];
 
 // Measured, not estimated. Regenerate with `bash scripts/run-benchmarks.sh`

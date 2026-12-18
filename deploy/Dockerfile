@@ -23,25 +23,22 @@ COPY --from=build --chown=65532:65532 /data /data
 USER 65532:65532
 EXPOSE 8087
 
-# Deliberately NO `VOLUME ["/data"]`. Railway's builder rejects the instruction
-# outright ("docker VOLUME at Line 24 is not supported, use Railway Volumes"),
-# and it buys nothing here: a declared volume only makes Docker auto-create an
-# anonymous one, which is *worse* than no volume for durability — an anonymous
-# volume is discarded with the container, so it silently looks persistent while
-# losing the authority key on every recreate.
+# Deliberately NO `VOLUME ["/data"]`: a declared VOLUME instruction only makes
+# Docker auto-create an anonymous volume when omitted, which is worse than no
+# volume for durability because anonymous volumes are discarded on recreate
+# while silently looking persistent.
 #
 # Durability is a deploy-time decision instead, and must be made explicitly:
 #   docker:   -v atlas-data:/data
 #   compose:  the named volume in deploy/docker-compose.yml
-#   Railway:  attach a Railway Volume mounted at /data
+#   PaaS:     attach a persistent disk mounted at /data
 #
 # Without one of those, /data is container-local: the server still runs, but the
 # authority key is regenerated on every restart and every previously issued
 # record stops verifying.
 
 # PORT (not -addr) selects the listen port, so the same image runs unchanged on
-# a PaaS that assigns a port at runtime (Railway, Render, Cloud Run all inject
-# PORT). The server binds 0.0.0.0 whenever PORT is set; this default keeps local
+# a PaaS that assigns a port at runtime (Render, Cloud Run, Fly all inject PORT). The server binds 0.0.0.0 whenever PORT is set; this default keeps local
 # `docker run -p 8087:8087` working. Passing -addr explicitly would WIN over
 # PORT and silently make the container unreachable on those platforms.
 ENV PORT=8087

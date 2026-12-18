@@ -53,8 +53,8 @@ func newRateLimiter(perMinute int, clock Clock) *rateLimiter {
 }
 
 // allow reports whether a request from key may proceed, consuming one token.
-// Returns false (rate limited) if the bucket is exhausted OR if the limiter
-// is at maxBuckets and the key is new (not in buckets).
+// At maxBuckets after sweeping idle entries, the least-recently-used bucket is
+// evicted so legitimate new clients are not locked out by a full table.
 func (rl *rateLimiter) allow(key string) bool {
 	now := rl.clock.Now()
 	rl.mu.Lock()
@@ -62,12 +62,13 @@ func (rl *rateLimiter) allow(key string) bool {
 
 	b, ok := rl.buckets[key]
 	if !ok {
-		// New client: check hard cap before creating bucket.
+		// New client: sweep idle buckets, then evict LRU if still at cap.
 		if len(rl.buckets) >= rl.maxBuckets {
 			rl.sweep(now)
-			// Still at cap after sweep: reject new client.
-			if len(rl.buckets) >= rl.maxBuckets {
-				return false
+			for len(rl.buckets) >= rl.maxBuckets {
+				if !rl.evictOldestLocked() {
+					break
+				}
 			}
 		}
 		rl.buckets[key] = &bucket{tokens: float64(rl.burst) - 1, last: now}
@@ -100,35 +101,48 @@ func (rl *rateLimiter) sweep(now time.Time) {
 	}
 }
 
+// evictOldestLocked removes the least-recently-used bucket. Caller holds rl.mu.
+func (rl *rateLimiter) evictOldestLocked() bool {
+	var oldestKey string
+	var oldestTime time.Time
+	first := true
+	for k, b := range rl.buckets {
+		if first || b.last.Before(oldestTime) {
+			oldestKey = k
+			oldestTime = b.last
+			first = false
+		}
+	}
+	if first {
+		return false
+	}
+	delete(rl.buckets, oldestKey)
+	return true
+}
+
 // clientIP extracts a best-effort client identity for limiting.
 //
-// trustProxy MUST be false unless the server actually sits behind a proxy that
-// sets X-Forwarded-For. The distinction matters in both directions:
-//
-//   - Behind a PaaS (Railway, Render, Cloud Run, Fly, any CDN) every request
-//     arrives from the platform's proxy, so RemoteAddr is IDENTICAL for every
-//     visitor on earth. Limiting on it turns a per-IP limit into one global
-//     budget: a single busy client locks out everyone.
-//   - Exposed directly, X-Forwarded-For is attacker-controlled. Trusting it
-//     there lets anyone evade the limit by rotating a header value.
-//
-// So it is opt-in, and honest about what it buys: with a proxy in front, the
-// left-most XFF entry is the originating client by convention, but a client can
-// still forge that header before it reaches the proxy. Rate limiting here is an
-// availability backstop for a public demo, not a security control — treat it as
-// "stops the accidental hammering", never as "stops a determined attacker".
+// trustProxy MUST be false unless the server actually sits behind a trusted proxy
+// (Render, Cloud Run, Fly, CDN) that sets forwarding headers. When enabled,
+// CF-Connecting-IP and X-Real-IP are preferred; otherwise X-Forwarded-For is read
+// from the right-most valid IP so client-supplied left-most entries cannot spoof
+// arbitrary buckets to bypass limits or exhaust maxBuckets.
 func clientIP(r *http.Request, trustProxy bool) string {
 	if trustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			if i := strings.IndexByte(xff, ','); i >= 0 {
-				xff = xff[:i]
-			}
-			if ip := strings.TrimSpace(xff); ip != "" {
-				return ip
+		for _, hdr := range []string{"CF-Connecting-IP", "X-Real-IP"} {
+			if raw := strings.TrimSpace(r.Header.Get(hdr)); raw != "" {
+				if ip := net.ParseIP(raw); ip != nil {
+					return ip.String()
+				}
 			}
 		}
-		if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
-			return ip
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			for i := len(parts) - 1; i >= 0; i-- {
+				if ip := net.ParseIP(strings.TrimSpace(parts[i])); ip != nil {
+					return ip.String()
+				}
+			}
 		}
 	}
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {

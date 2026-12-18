@@ -71,8 +71,8 @@ func loadOrCreateKey(path string) (*ecdsa.PrivateKey, error) {
 						"    • give the volume to uid 65532 (Docker: `chown -R 65532:65532` the host\n"+
 						"      dir; Kubernetes: fsGroup: 65532), or\n"+
 						"    • run without -key/-store for an ephemeral in-memory instance, or\n"+
-						"    • run the container as root (Railway: RAILWAY_RUN_UID=0), which trades\n"+
-						"      away the non-root hardening this image is built for.",
+						"    • override the container UID only if your host volume requires root,\n"+
+						"      which trades away the non-root hardening this image is built for.",
 					path, err)
 			}
 			return nil, fmt.Errorf("write key file %s: %w", path, err)

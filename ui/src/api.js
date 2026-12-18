@@ -49,7 +49,7 @@ export function createApi(base) {
 
   async function j(path, opts) {
     const ctrl = new AbortController();
-    const to = setTimeout(() => ctrl.abort(), 4000);
+    const to = setTimeout(() => ctrl.abort(), 15000);
     const key = typeof localStorage !== "undefined" && localStorage.getItem("atlasApiKey");
     try {
       const r = await fetch(base + path, {
@@ -63,7 +63,11 @@ export function createApi(base) {
         },
       });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.error || "HTTP " + r.status);
+      if (!r.ok) {
+        const err = new Error(data.error || "HTTP " + r.status);
+        err.status = r.status;
+        throw err;
+      }
       return data;
     } finally {
       clearTimeout(to);

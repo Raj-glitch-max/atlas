@@ -82,6 +82,7 @@ commands:
               grant a scoped, expiring, revocable capability (alias: issue)
   verify      <record | -> [--json] [-q]       verify a capability (exit 3 if not accepted)
               --offline --bundle F [--max-staleness 5m]   verify with NO server, from a trust bundle
+              --require-presenter [--presenter ID]        enforce delegate presenter binding (with --offline)
               --require-scope ACTION                      authz gate: pass only if valid AND grants ACTION
   bundle      [-o trust-bundle.json] [--json]  export the trust bundle for offline verification
   inspect     <record | -> [--json]            decode a capability's claims locally (not verified)

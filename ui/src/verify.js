@@ -1,5 +1,5 @@
 // The interactive verification console: a 2D-canvas trust graph + the
-// five-check pipeline + verdict panel, with accept flow and
+// six-check pipeline + verdict panel, with accept flow and
 // revocation-under-partition views. Works with live atlas-server or in
 // explicit local simulation mode when the server is unreachable.
 import { STAGES } from "./data.js";
@@ -18,7 +18,14 @@ let _pk = {};
 let live = null; // the api client when the server is reachable
 const PRINCIPAL = "spiffe://domain-a.test/workload/payments-api";
 const DELEGATE = "spiffe://domain-b.test/agent/booking-worker";
-const CHECKMAP = { identity_binding: "01", integrity: "02", expiry: "03", scope_integrity: "04", revocation_status: "05" };
+const CHECKMAP = {
+  identity_binding: "01",
+  integrity: "02",
+  expiry: "03",
+  scope_integrity: "04",
+  revocation_status: "05",
+  presenter_binding: "06",
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // enableLive is called by main.js once /health succeeds. It flips the console
@@ -28,7 +35,9 @@ export function enableLive(api, meta) {
   const el = document.getElementById("liveStatus");
   if (el) {
     el.className = "st live";
-    el.innerHTML = `<span class="d"></span>Live Server · ${meta && meta.trustDomain ? meta.trustDomain : "atlas-server"}`;
+    const dot = document.createElement("span");
+    dot.className = "d";
+    el.replaceChildren(dot, document.createTextNode("Live Server · " + (meta && meta.trustDomain ? meta.trustDomain : "atlas-server")));
   }
   const banner = document.getElementById("simBanner");
   if (banner) banner.hidden = true;
@@ -159,10 +168,12 @@ function buildPipe() { $("#pipe").innerHTML = STAGES.map(([n, nm]) => `<div clas
 function setStg(n, st, fl) { const r = $(`.stg[data-k="${n}"]`); if (!r) return; r.className = "stg " + st; $(".fl", r).textContent = fl; $(".bar i", r).style.width = st === "idle" ? "0" : (st === "wait" ? "55%" : "100%"); }
 function resetPipe() { STAGES.forEach(([n]) => setStg(n, "idle", "IDLE")); }
 function pipeByK(k) {
-  const seq = [["01", 0.05, 0.20], ["02", 0.22, 0.52], ["03", 0.54, 0.62], ["04", 0.62, 0.70]];
+  const seq = [["01", 0.05, 0.20], ["02", 0.22, 0.50], ["03", 0.52, 0.60], ["04", 0.60, 0.68]];
   seq.forEach(([n, s, e]) => { if (k >= e && _pk[n] !== "pass") { setStg(n, "pass", "PASS"); _pk[n] = "pass"; } else if (k >= s && !_pk[n]) { setStg(n, "run", "CHECK"); _pk[n] = "run"; } });
-  if (k >= 0.72 && !_pk["05"]) { setStg("05", "wait", "WAIT"); _pk["05"] = "wait"; }
-  if (k >= 0.95 && _pk["05"] !== "pass") { setStg("05", "pass", "PASS"); _pk["05"] = "pass"; }
+  if (k >= 0.70 && !_pk["05"]) { setStg("05", "wait", "WAIT"); _pk["05"] = "wait"; }
+  if (k >= 0.90 && _pk["05"] !== "pass") { setStg("05", "pass", "PASS"); _pk["05"] = "pass"; }
+  if (k >= 0.92 && !_pk["06"]) { setStg("06", "run", "CHECK"); _pk["06"] = "run"; }
+  if (k >= 0.97 && _pk["06"] !== "pass") { setStg("06", "pass", "PASS"); _pk["06"] = "pass"; }
 }
 function verdict(kind, sub, word) {
   const map = { idle: ["IDLE", '<circle cx="12" cy="12" r="9"/>'], run: ["WORKING", '<circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" opacity=".55"/>'], accept: ["ACCEPT", '<path d="m5 12 5 5L20 7"/>'], reject: ["REJECT", '<path d="M18 6 6 18M6 6l12 12"/>'], inconc: ["INCONCLUSIVE", '<circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/>'] };
@@ -204,12 +215,12 @@ function finalizeLive() {
   verdict(kind, sub);
   $("#mLat").textContent = (res.latencyMicros || 0) + "µs";
   $("#mSnap").textContent = "2s old";
-  $("#pipeSt") && ($("#pipeSt").textContent = kind === "accept" ? "5 / 5 pass" : "rejected");
+  $("#pipeSt") && ($("#pipeSt").textContent = kind === "accept" ? "6 / 6 pass" : "rejected");
   V.live = false;
   setTimeout(() => { V.active = false; $$("#runBtn,#revBtn").forEach((b) => (b.disabled = false)); }, reduce ? 10 : 700);
 }
 function onVerified() {
-  verdict("accept", "All five checks passed · single‑hop · two‑domain."); $("#mSnap").textContent = "2s old";
+  verdict("accept", "All six checks passed · single‑hop · two‑domain."); $("#mSnap").textContent = "2s old";
   const el = $("#mLat"), t0 = performance.now();
   (function tk(n) { let k = Math.min(1, (n - t0) / 560); el.textContent = Math.round(116 * k) + "µs"; if (k < 1 && !reduce) requestAnimationFrame(tk); else el.textContent = "116µs"; })(performance.now());
   setTimeout(() => { V.active = false; $$("#runBtn,#revBtn").forEach((b) => (b.disabled = false)); }, reduce ? 10 : 700);
@@ -219,10 +230,11 @@ export function runRevocation() {
   if (live) return void runRevocationLive();
   REV.active = true; REV.reject = false; REV.t0 = performance.now();
   $$("#runBtn,#revBtn").forEach((b) => (b.disabled = true)); resetPipe();
-  if (reduce) { ["01", "02", "03", "04"].forEach((n) => setStg(n, "pass", "PASS")); setStg("05", "reject", "REVOKED"); verdict("reject", "Revocation observable after recovery · RevokedObservable."); $("#mLat").textContent = "119µs"; $("#mSnap").textContent = "fresh"; REV.reject = true; REV.active = false; $$("#runBtn,#revBtn").forEach((b) => (b.disabled = false)); return; }
+  if (reduce) { ["01", "02", "03", "04", "06"].forEach((n) => setStg(n, "pass", "PASS")); setStg("05", "reject", "REVOKED"); verdict("reject", "Revocation observable after recovery · RevokedObservable."); $("#mLat").textContent = "119µs"; $("#mSnap").textContent = "fresh"; REV.reject = true; REV.active = false; $$("#runBtn,#revBtn").forEach((b) => (b.disabled = false)); return; }
   verdict("run", "Relying party severed from issuer — partition active…", "PARTITIONED"); $("#mLat").textContent = "—"; $("#mSnap").textContent = "—";
   ["01", "02", "03", "04"].forEach((n, i) => setTimeout(() => setStg(n, "pass", "PASS"), 250 + i * 170));
   setTimeout(() => setStg("05", "wait", "WAIT"), 1060);
+  setTimeout(() => setStg("06", "pass", "PASS"), 1220);
   setTimeout(() => { verdict("inconc", "Revocation performed during the partition — not observable (S4). Failing closed."); $("#mLat").textContent = "112µs"; $("#mSnap").textContent = "stale"; }, 1600);
   setTimeout(() => verdict("run", "Partition recovered · fresh snapshot propagating…", "RECOVERING"), 2150);
   setTimeout(() => { setStg("05", "reject", "REVOKED"); verdict("reject", "Revocation now observable · RevokedObservable."); $("#mLat").textContent = "119µs"; $("#mSnap").textContent = "fresh"; }, 3100);

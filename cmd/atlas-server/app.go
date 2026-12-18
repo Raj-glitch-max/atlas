@@ -90,6 +90,7 @@ type Config struct {
 	LogRequests      bool          // emit a structured access log line per request
 	LogVerbose       bool          // also log noisy probe/scrape endpoints
 	RevocationWindow time.Duration // revocation freshness bound R (<=0 => 2s default)
+	RequirePresenter bool          // enforce presenter SPIFFE ID == delegate (R3)
 
 	// Prod enforces fail-closed startup (-api-key, -key, -store required).
 	// Sandbox enables /session, default 60 RPM rate limit, and lower session caps.
@@ -183,6 +184,11 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	if mode == "" {
 		mode = "open"
 	}
+	switch mode {
+	case "open", "strict", "sandbox":
+	default:
+		return nil, fmt.Errorf("unknown mode %q: must be open, strict, or sandbox", mode)
+	}
 
 	var permsSource issuance.PermissionSource
 	if cfg.PermissionsFile != "" {
@@ -193,12 +199,8 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 		switch mode {
 		case "strict":
 			permsSource = strictPermissionSource{inner: fileSrc}
-		case "sandbox":
-			permsSource = sandboxPermissionSource{inner: fileSrc}
-		case "open":
+		case "sandbox", "open":
 			permsSource = fileSrc
-		default:
-			return nil, fmt.Errorf("unknown mode %q: must be open, strict, or sandbox", mode)
 		}
 	} else {
 		// Fallback to global grant set (v1 behavior)
@@ -228,7 +230,7 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	if revWindow <= 0 {
 		revWindow = 2 * time.Second
 	}
-	policy, err := verify.NewPolicy(revWindow, 30*time.Second, false)
+	policy, err := verify.NewPolicy(revWindow, 30*time.Second, cfg.RequirePresenter)
 	if err != nil {
 		return nil, err
 	}
@@ -239,7 +241,22 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	}
 	provider := revstatus.NewSignedSetProvider(&key.PublicKey, listID)
 
-	store := NewStore(cfg.StorePath)
+	// Session limits: lower in sandbox for public demo, higher in production for single-tenant.
+	maxSessions := defaultMaxSessions
+	maxDelegations := defaultMaxDelegations
+	maxAuditEntries := defaultMaxAuditEntries
+	if cfg.Sandbox {
+		maxSessions = sandboxMaxSessions
+		maxDelegations = sandboxMaxDelegations
+		maxAuditEntries = sandboxMaxAuditEntries
+	}
+
+	var store *Store
+	if cfg.Sandbox {
+		store = NewStoreWithLimits(cfg.StorePath, sandboxMaxDelegations, sandboxMaxAuditEntries)
+	} else {
+		store = NewStore(cfg.StorePath)
+	}
 	if err := store.Load(); err != nil {
 		return nil, fmt.Errorf("load store %q: %w", cfg.StorePath, err)
 	}
@@ -264,16 +281,6 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 		limiter = newRateLimiter(rateLimitRPM, clock)
 	}
 
-	// Session limits: lower in sandbox for public demo, higher in production for single-tenant.
-	maxSessions := defaultMaxSessions
-	maxDelegations := defaultMaxDelegations
-	maxAuditEntries := defaultMaxAuditEntries
-	if cfg.Sandbox {
-		maxSessions = sandboxMaxSessions
-		maxDelegations = sandboxMaxDelegations
-		maxAuditEntries = sandboxMaxAuditEntries
-	}
-
 	app := &App{
 		clock: clock, domain: td, keyID: keyID, apiKey: cfg.APIKey,
 		pubKey: &key.PublicKey, pubKeyHex: publicKeyHex(&key.PublicKey), listID: listID,
@@ -295,6 +302,7 @@ func NewApp(cfg Config, clock Clock) (*App, error) {
 	app.def = &Session{
 		ID: "default", created: clock.Now(), lastSeen: clock.Now(),
 		store: store, provider: provider, revoked: map[string]record.InstanceID{},
+		maxDelegations: maxDelegations, maxAuditEntries: maxAuditEntries,
 	}
 	// Rebuild the revoked set from any persisted revoked delegations.
 	for _, instStr := range store.RevokedInstances() {
@@ -488,7 +496,21 @@ func (a *App) Revoke(s *Session, instanceStr string) *apiError {
 	if err != nil {
 		return badRequest("instance is not a valid instance id: " + err.Error())
 	}
+	if a.sandbox {
+		if _, ok := s.store.GetDelegation(instanceStr); !ok {
+			return &apiError{Status: 404, Message: "delegation not found: " + instanceStr}
+		}
+	}
+	const maxRevokedCap = 10000
+	capLimit := maxRevokedCap
+	if s.maxDelegations > 0 && s.maxDelegations < capLimit {
+		capLimit = s.maxDelegations
+	}
 	s.mu.Lock()
+	if _, already := s.revoked[instanceStr]; !already && len(s.revoked) >= capLimit {
+		s.mu.Unlock()
+		return &apiError{Status: 422, Message: "revocation refused: revoked set limit reached", Refused: true}
+	}
 	s.revoked[instanceStr] = inst
 	err = a.republishLocked(s)
 	s.mu.Unlock()

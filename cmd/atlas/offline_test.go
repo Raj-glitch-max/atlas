@@ -222,3 +222,34 @@ func TestOfflineVerifyJSONAcceptRejectStale(t *testing.T) {
 		t.Fatalf("unexpected offline stale json: %+v", res)
 	}
 }
+
+func TestOfflineVerifyPresenterBinding(t *testing.T) {
+	path, rec := buildBundle(t, false, time.Now().Truncate(time.Millisecond))
+	var out bytes.Buffer
+
+	// Missing presenter when --require-presenter -> reject (PresenterAbsent, exitNonPass).
+	if code := run([]string{"verify", "--offline", "--bundle", path, "--max-staleness", "10m", "--require-presenter", rec}, &out); code != exitNonPass {
+		t.Fatalf("missing presenter exit=%d, want %d\n%s", code, exitNonPass, out.String())
+	}
+	if !strings.Contains(out.String(), "PresenterAbsent") {
+		t.Fatalf("expected PresenterAbsent, got:\n%s", out.String())
+	}
+
+	// Mismatched presenter -> reject (PresenterMismatch).
+	out.Reset()
+	if code := run([]string{"verify", "--offline", "--bundle", path, "--max-staleness", "10m", "--require-presenter", "--presenter", "spiffe://domain-b.test/agent/other", rec}, &out); code != exitNonPass {
+		t.Fatalf("mismatched presenter exit=%d, want %d\n%s", code, exitNonPass, out.String())
+	}
+	if !strings.Contains(out.String(), "PresenterMismatch") {
+		t.Fatalf("expected PresenterMismatch, got:\n%s", out.String())
+	}
+
+	// Matching presenter -> accept (exitOK).
+	out.Reset()
+	if code := run([]string{"verify", "--offline", "--bundle", path, "--max-staleness", "10m", "--require-presenter", "--presenter", "spiffe://domain-b.test/agent/worker", rec}, &out); code != exitOK {
+		t.Fatalf("matching presenter exit=%d, want %d\n%s", code, exitOK, out.String())
+	}
+	if !strings.Contains(out.String(), "ACCEPT") {
+		t.Fatalf("expected ACCEPT, got:\n%s", out.String())
+	}
+}

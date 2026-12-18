@@ -3,6 +3,7 @@ package atlas
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -111,10 +112,17 @@ func TestClient_HTTPErrorSurfaces(t *testing.T) {
 // This test asserts the CURRENT WRONG behavior: Verify requires network call to server.
 // After fix, this test should be renamed TestD6_OfflineVerifierExists and inverted.
 func TestDefectD6_NoOfflineVerifier(t *testing.T) {
-	c := New("http://127.0.0.1:8087") // Non-existent server
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	unreachableAddr := ln.Addr().String()
+	_ = ln.Close()
+
+	c := New("http://" + unreachableAddr) // Guaranteed closed ephemeral port
 
 	ctx := context.Background()
-	_, err := c.Verify(ctx, "some-record")
+	_, err = c.Verify(ctx, "some-record")
 
 	// CURRENT WRONG BEHAVIOR: Verify returns network error (unreachable)
 	if err == nil {

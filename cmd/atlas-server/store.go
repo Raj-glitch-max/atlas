@@ -246,7 +246,9 @@ func (s *Store) Flush() error {
 	}
 	dels := make([]*Delegation, 0, len(s.order))
 	for _, inst := range s.order {
-		dels = append(dels, s.byInst[inst])
+		if d := s.byInst[inst]; d != nil {
+			dels = append(dels, d)
+		}
 	}
 	st := persistedState{
 		Version: storeSchemaVersion, Delegations: dels, Order: s.order,
@@ -301,12 +303,11 @@ func (s *Store) AddDelegation(d *Delegation) bool {
 func (s *Store) MarkRevoked(instance string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if d, ok := s.byInst[instance]; ok {
-		if d.Revoked {
-			return
-		}
-		d.Revoked = true
+	d, ok := s.byInst[instance]
+	if !ok || d == nil || d.Revoked {
+		return
 	}
+	d.Revoked = true
 	s.metrics.Revoked++
 	s.dirty = true
 }
@@ -427,6 +428,9 @@ func (s *Store) Graph() GraphDTO {
 	edges := make([]GraphEdge, 0, len(s.order))
 	for _, inst := range s.order {
 		d := s.byInst[inst]
+		if d == nil {
+			continue
+		}
 		nodes[d.Principal] = true
 		nodes[d.Delegate] = true
 		edges = append(edges, GraphEdge{From: d.Principal, To: d.Delegate, Instance: d.Instance, Scope: d.Scope, Revoked: d.Revoked})

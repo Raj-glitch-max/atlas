@@ -40,9 +40,9 @@ func main() {
 	tlsCert := flag.String("tls-cert", envOr("ATLAS_TLS_CERT", ""), "path to a TLS certificate (PEM); enables HTTPS when set with -tls-key")
 	tlsKey := flag.String("tls-key", envOr("ATLAS_TLS_KEY", ""), "path to the TLS private key (PEM)")
 
-	// mTLS / SPIFFE Workload API flags
-	mtls := flag.Bool("mtls", envBool("ATLAS_MTLS", false), "enable mTLS using SPIFFE Workload API (requires workloadapi socket)")
-	workloadAPISocket := flag.String("workload-api-socket", envOr("ATLAS_WORKLOAD_API_SOCKET", ""), "path to Workload API socket (default: SPIFFE_ENDPOINT_SOCKET env var or unix:///tmp/spire-agent/public/api.sock)")
+	// mTLS / SPIFFE Workload API flags (socket configured via SPIFFE_ENDPOINT_SOCKET)
+	mtls := flag.Bool("mtls", envBool("ATLAS_MTLS", false), "enable mTLS using SPIFFE Workload API (uses SPIFFE_ENDPOINT_SOCKET)")
+	requirePresenter := flag.Bool("require-presenter", envBool("ATLAS_REQUIRE_PRESENTER", false), "require presenter SPIFFE ID (from mTLS peer cert) to match delegate (defaults to true when -mtls is enabled)")
 
 	logReq := flag.Bool("log-requests", envBool("ATLAS_LOG_REQUESTS", true), "emit a structured access log line per request")
 	logVerbose := flag.Bool("log-verbose", envBool("ATLAS_LOG_VERBOSE", false), "also log health/readyz/metrics probe traffic")
@@ -104,6 +104,12 @@ func main() {
 			}
 			*revWindow = d
 		}
+		if fc.RequirePresenter != nil && !setFlags["require-presenter"] && os.Getenv("ATLAS_REQUIRE_PRESENTER") == "" {
+			*requirePresenter = *fc.RequirePresenter
+		}
+	}
+	if *mtls && !setFlags["require-presenter"] && os.Getenv("ATLAS_REQUIRE_PRESENTER") == "" && (fc == nil || fc.RequirePresenter == nil) {
+		*requirePresenter = true
 	}
 
 	if (*tlsCert == "") != (*tlsKey == "") {
@@ -155,6 +161,7 @@ func main() {
 		LogRequests:      *logReq,
 		LogVerbose:       *logVerbose,
 		RevocationWindow: *revWindow,
+		RequirePresenter: *requirePresenter,
 		Prod:             isProd,
 		Sandbox:          *sandbox,
 	}, systemClock{})
@@ -185,6 +192,9 @@ func main() {
 	}
 	if *permissionsFile != "" {
 		log.Printf("atlas-server: per-principal permissions from %s (mode: %s)", *permissionsFile, *mode)
+	}
+	if *requirePresenter {
+		log.Printf("atlas-server: presenter binding ENFORCED (mTLS peer SPIFFE ID must match delegate)")
 	}
 
 	// Freshness refresher: re-sign the current revoked set every second so the
@@ -234,14 +244,7 @@ func main() {
 	// Configure mTLS if enabled
 	if *mtls {
 		ctx := context.Background()
-		opts := []workload.WorkloadAPISourceOption{}
-		if *workloadAPISocket != "" {
-			// Note: The workloadapi client uses SPIFFE_ENDPOINT_SOCKET env var
-			// or defaults to unix:///tmp/spire-agent/public/api.sock
-			// For custom socket, we'd need to set the env var before creating client
-			// For now, we rely on the env var approach
-		}
-		source, err := workload.NewWorkloadAPISource(ctx, opts...)
+		source, err := workload.NewWorkloadAPISource(ctx)
 		if err != nil {
 			log.Fatalf("atlas-server: failed to create Workload API source: %v", err)
 		}
@@ -306,7 +309,7 @@ func main() {
 // defaultAddr resolves the listen address, in priority order:
 //
 //	ATLAS_ADDR  — explicit, wins outright
-//	PORT        — the PaaS convention (Railway, Render, Heroku, Cloud Run).
+//	PORT        — the PaaS convention (Render, Heroku, Cloud Run).
 //	              These platforms assign a port at runtime and route to the
 //	              container's 0.0.0.0:$PORT; binding 127.0.0.1 makes the
 //	              container unreachable and the health check fails with no

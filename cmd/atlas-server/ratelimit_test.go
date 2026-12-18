@@ -60,11 +60,11 @@ func TestRateLimiter_IsolatesClients(t *testing.T) {
 
 // TestRateLimitBehindProxyIdentifiesRealClient pins the PaaS failure mode.
 //
-// Behind Railway/Render/Cloud Run/a CDN, every request arrives from the
-// platform's proxy, so RemoteAddr is identical for all visitors. Without
-// -trust-proxy a per-IP limit silently becomes ONE GLOBAL BUDGET: a single busy
-// client locks out the entire internet. That is a demo-killing outage, not a
-// subtle degradation, so it gets a test.
+// Behind Render/Cloud Run/a CDN, every request arrives from the platform's proxy,
+// so RemoteAddr is identical for all visitors. Without -trust-proxy a per-IP
+// limit silently becomes ONE GLOBAL BUDGET: a single busy client locks out the
+// entire internet. That is a demo-killing outage, not a subtle degradation, so
+// it gets a test.
 func TestRateLimitBehindProxyIdentifiesRealClient(t *testing.T) {
 	proxied := func(xff string) *http.Request {
 		r := httptest.NewRequest(http.MethodPost, "/issue", nil)
@@ -90,13 +90,32 @@ func TestRateLimitBehindProxyIdentifiesRealClient(t *testing.T) {
 		t.Fatalf("wrong client IPs extracted: %q, %q", a, b)
 	}
 
-	// A multi-hop chain: the left-most entry is the originating client.
-	if got := clientIP(proxied("203.0.113.7, 70.41.3.18, 150.172.238.178"), true); got != "203.0.113.7" {
-		t.Fatalf("multi-hop XFF: got %q, want the left-most entry", got)
+	// A multi-hop chain: the right-most valid IP is selected so spoofed
+	// left-most client entries cannot evade limits or exhaust maxBuckets.
+	if got := clientIP(proxied("1.2.3.4, 70.41.3.18, 150.172.238.178"), true); got != "150.172.238.178" {
+		t.Fatalf("multi-hop XFF: got %q, want right-most entry 150.172.238.178", got)
 	}
 
-	// Without the header, fall back to RemoteAddr rather than an empty bucket
-	// key that every caller would share.
+	// Spoofing left-most XFF does not change the extracted bucket key when the
+	// connecting hop (right-most) is identical.
+	if k1, k2 := clientIP(proxied("9.9.9.1, 198.51.100.42"), true), clientIP(proxied("9.9.9.2, 198.51.100.42"), true); k1 != k2 || k1 != "198.51.100.42" {
+		t.Fatalf("spoofed left-most XFF should not evade limit: got %q vs %q", k1, k2)
+	}
+
+	// CF-Connecting-IP and X-Real-IP take precedence over X-Forwarded-For when valid.
+	rCF := proxied("1.1.1.1, 198.51.100.42")
+	rCF.Header.Set("CF-Connecting-IP", "203.0.113.55")
+	if got := clientIP(rCF, true); got != "203.0.113.55" {
+		t.Fatalf("CF-Connecting-IP should take precedence, got %q", got)
+	}
+	rReal := proxied("1.1.1.1, 198.51.100.42")
+	rReal.Header.Set("X-Real-IP", "203.0.113.66")
+	if got := clientIP(rReal, true); got != "203.0.113.66" {
+		t.Fatalf("X-Real-IP should take precedence over XFF, got %q", got)
+	}
+
+	// Without forwarding headers, fall back to RemoteAddr rather than an empty
+	// bucket key that every caller would share.
 	r := httptest.NewRequest(http.MethodPost, "/issue", nil)
 	r.RemoteAddr = "192.0.2.44:1234"
 	if got := clientIP(r, true); got != "192.0.2.44" {

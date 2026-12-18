@@ -32,10 +32,10 @@ make importlint
 - **Core Engine (`internal/`)**:
   - `record` — ES256 JWS capability envelope, canonical payload, strict duplicate-key & algorithm checks
   - `issuance` — scope attenuation (`SubsetSatisfied`), max-TTL policy enforcement, and principal binding
-  - `verify` — 5-check verification core (`identity_binding`, `integrity`, `expiry`, `scope_integrity`, `revocation_status`), unconditional decision trace, fail-closed on stale revocation snapshots
+  - `verify` — 6-check verification core (`identity_binding`, `integrity`, `expiry`, `scope_integrity`, `revocation_status`, `presenter_binding`), unconditional decision trace, fail-closed on stale revocation snapshots
   - `truststore`, `revstatus`, `revorigin` — trust material and signed revocation snapshots with bounded freshness `R`
-- **Server (`cmd/atlas-server`)**: HTTP JSON API (`/issue`, `/verify`, `/revoke`, `/delegations`, `/audit`, `/graph`, `/stats`, `/bundle`, `/metrics`, `/activity`, `/health`, `/readyz`, `/version`), durable atomic JSON store, bearer auth, pinned CORS, per-IP rate limiting (hard-capped at 10,000 buckets), TLS / SPIFFE mTLS.
-- **CLI (`cmd/atlas`)**: `delegate`, `verify` (including `--offline --bundle` and `--require-scope`), `revoke`, `delegations`, `graph`, `audit`, `doctor`, `version`, `inspect`, `bundle`.
+- **Server (`cmd/atlas-server`)**: HTTP JSON API (`/issue`, `/verify`, `/revoke`, `/delegations`, `/audit`, `/graph`, `/stats`, `/bundle`, `/backup`, `/metrics`, `/activity`, `/health`, `/readyz`, `/version`), durable atomic JSON store, bearer auth, pinned/comma-separated CORS, per-IP LRU rate limiting (hard-capped at 10,000 buckets), TLS / SPIFFE mTLS + `-require-presenter`.
+- **CLI (`cmd/atlas`)**: `delegate`, `verify` (including `--offline --bundle`, `--require-presenter --presenter`, and `--require-scope`), `revoke`, `delegations`, `graph`, `audit`, `doctor`, `version`, `inspect`, `bundle`.
 - **MCP Server (`cmd/atlas-mcp`)**: Exposes Atlas capability tools over MCP stdio.
 - **Reference Gate (`examples/atlas-gate`)**: Reverse proxy admitting requests only with an offline-verified capability carrying the required scope.
 - **UI (`ui/`)**: Lightweight Vite + vanilla JS/CSS landing page and operator console.
@@ -47,7 +47,7 @@ make importlint
 | Flag / Env Var | Production (`-prod` or `PORT` set) | Sandbox (`-sandbox` / `ATLAS_SANDBOX=true`) |
 |---|---|---|
 | **Startup requirements** | Requires `-api-key` (`ATLAS_API_KEY`), `-key` (`ATLAS_KEY`), and `-store` (`ATLAS_STORE`) | Ephemeral keys and in-memory state allowed |
-| **Auth (`/health` always public)** | When `APIKey` is set, **all** operational endpoints (`/issue`, `/revoke`, `/verify`, `/delegations`, `/audit`, `/graph`, `/stats`, `/bundle`, `/metrics`, `/activity`, `/readyz`, `/version`) require `Authorization: Bearer <key>` | Open for demo except `/metrics`, which is disabled (`403`) unless `-api-key` is set |
+| **Auth (`/health` always public)** | When `APIKey` is set, **all** operational endpoints (`/issue`, `/revoke`, `/verify`, `/delegations`, `/audit`, `/graph`, `/stats`, `/bundle`, `/backup`, `/metrics`, `/activity`, `/readyz`, `/version`) require `Authorization: Bearer <key>` | Open for isolated `X-Atlas-Session` demo (`/issue` and `/revoke` require a valid `X-Atlas-Session` header; `/backup` and `/metrics` disabled with `403` unless `-api-key` is set) |
 | **`POST /session`** | Disabled (`404`) | Enabled, rate-limited, body-capped (`64 KiB`), max `100` sessions (`200` delegations / `500` audit entries per session) |
 | **CORS (`-allow-origin` / `ATLAS_ALLOW_ORIGIN`)** | Omitted unless explicitly configured (never `*` by default) | Explicit origin required when `PORT` is set (never falls back to `*`) |
 | **Rate limiting (`-rate-limit` / `ATLAS_RATE_LIMIT`)** | Configurable RPM (`0` = off unless set); hard bucket cap `10,000`, `15m` idle TTL | Defaults to `60` RPM per IP across `/issue`, `/revoke`, `/verify`, `/session` |
@@ -62,10 +62,10 @@ Running `atlas-server` locally with neither `-prod`, `PORT`, nor `-sandbox` star
 Key boundaries to understand before deploying:
 
 1. **Audit log is a plain JSON file**: The server audit log is stored as plain JSON on disk — it is **not** hash-chained or cryptographically signed yet. Do not rely on it for tamper-evident forensic non-repudiation.
-2. **Trust-bundle distribution requires out-of-band integrity**: Relying parties verify offline against a trust bundle (`/bundle`). Initial distribution and pinning of authority public keys must occur over an authenticated, integrity-protected out-of-band channel.
-3. **Single-hop boundary**: Atlas enforces single-hop delegation at the **verifying service boundary**. If a verifying service uses its own downstream credentials to call a third service, Atlas cannot observe or bound that downstream hop.
-4. **Bearer replay within TTL**: Capabilities are bearer assertions until expiry or revocation (`FM8` in [`LIMITATIONS.md`](LIMITATIONS.md)). Keep capability TTLs short and scope strings narrow.
-5. **Single-node state**: The server is single-node with an atomic-write JSON store, not a clustered database.
+2. **Single-node PEM key & file store**: V1 uses a single plaintext P-256 PEM signing key (`authority-key-1`, no KMS/HSM or automated rotation yet) and single-node atomic JSON file persistence (`state.json`).
+3. **Trust-bundle distribution requires out-of-band integrity**: Relying parties verify offline against a trust bundle (`/bundle`). Initial distribution and pinning of authority public keys must occur over an authenticated, integrity-protected out-of-band channel.
+4. **Single-hop boundary**: Atlas enforces single-hop delegation at the **verifying service boundary**. If a verifying service uses its own downstream credentials to call a third service, Atlas cannot observe or bound that downstream hop.
+5. **Bearer replay within TTL unless presenter binding is enabled**: Capabilities act as bearer assertions until expiry or revocation (`FM8` in [`LIMITATIONS.md`](LIMITATIONS.md)) unless `-mtls` + `-require-presenter` (or `--require-presenter` offline) binds the presenter SPIFFE ID. Keep capability TTLs short and scope strings narrow.
 
 ## SDKs
 

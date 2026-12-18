@@ -48,7 +48,7 @@ func atlasTools() []tool {
 		},
 		{
 			Name:        "atlas_verify",
-			Description: "Verify a presented delegation record offline (no live authority call). Returns the decision (accept | reject | inconclusive), the causes, the five-check trace (identity binding, signature, freshness, scope, revocation), and the measured latency. Optionally pass requireScope to enforce an authorization gate (valid AND grants requireScope).",
+			Description: "Verify a presented delegation record offline (no live authority call). Returns the decision (accept | reject | inconclusive), the causes, the six-check trace (identity binding, signature, freshness, scope, revocation, presenter binding), and the measured latency. Optionally pass requireScope to enforce an authorization gate (valid AND grants requireScope).",
 			Schema: json.RawMessage(`{"type":"object","properties":{
 				"record":{"type":"string","description":"the compact JWS delegation record to verify (from atlas_issue)"},
 				"requireScope":{"type":"string","description":"optional action scope the capability must grant after passing verification"}

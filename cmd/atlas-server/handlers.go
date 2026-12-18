@@ -37,15 +37,18 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("/graph", a.only(http.MethodGet, a.maybeRequireAuth(a.handleGraph)))
 	mux.HandleFunc("/stats", a.only(http.MethodGet, a.maybeRequireAuth(a.handleStats)))
 	mux.HandleFunc("/bundle", a.only(http.MethodGet, a.maybeRequireAuth(a.handleBundle)))
-	mux.HandleFunc("/backup", a.only(http.MethodGet, a.requireAuth(a.handleBackup)))
 	mux.HandleFunc("/activity", a.only(http.MethodGet, a.maybeRequireAuth(a.handleActivity)))
 
-	// /metrics: auth-protected when APIKey is set; disabled in unauthenticated sandbox mode.
+	// /backup and /metrics: auth-protected when APIKey is set; disabled in unauthenticated sandbox mode.
 	if a.sandbox && a.apiKey == "" {
+		mux.HandleFunc("/backup", a.only(http.MethodGet, func(w http.ResponseWriter, _ *http.Request) {
+			writeErr(w, &apiError{Status: http.StatusForbidden, Message: "backup disabled in unauthenticated sandbox mode"})
+		}))
 		mux.HandleFunc("/metrics", a.only(http.MethodGet, func(w http.ResponseWriter, _ *http.Request) {
 			writeErr(w, &apiError{Status: http.StatusForbidden, Message: "metrics disabled in unauthenticated sandbox mode"})
 		}))
 	} else {
+		mux.HandleFunc("/backup", a.only(http.MethodGet, a.requireAuth(a.handleBackup)))
 		mux.HandleFunc("/metrics", a.only(http.MethodGet, a.maybeRequireAuth(a.handleMetrics)))
 	}
 
@@ -240,6 +243,19 @@ type issueReq struct {
 	TTLSeconds int      `json:"ttlSeconds"`
 }
 
+// sessionForWrite resolves the session for mutating requests. In -sandbox mode,
+// callers must provide a valid X-Atlas-Session header so isolated visitors
+// cannot fall back to and mutate the shared default session.
+func (a *App) sessionForWrite(r *http.Request) (*Session, *apiError) {
+	if a.sandbox {
+		id := r.Header.Get(sessionHeader)
+		if !validSessionID(id) {
+			return nil, badRequest("sandbox mode requires a valid 32-hex " + sessionHeader + " header")
+		}
+	}
+	return a.sessionFor(r), nil
+}
+
 func (a *App) handleIssue(w http.ResponseWriter, r *http.Request) {
 	var req issueReq
 	if e := decode(r, w, &req); e != nil {
@@ -250,7 +266,12 @@ func (a *App) handleIssue(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, badRequest("principal, delegate, and a non-empty scope are required"))
 		return
 	}
-	res, e := a.Issue(a.sessionFor(r), req.Principal, req.Delegate, req.Scope, time.Duration(req.TTLSeconds)*time.Second)
+	sess, e := a.sessionForWrite(r)
+	if e != nil {
+		writeErr(w, e)
+		return
+	}
+	res, e := a.Issue(sess, req.Principal, req.Delegate, req.Scope, time.Duration(req.TTLSeconds)*time.Second)
 	if e != nil {
 		writeErr(w, e)
 		return
@@ -299,7 +320,12 @@ func (a *App) handleRevoke(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, badRequest("instance is required"))
 		return
 	}
-	if e := a.Revoke(a.sessionFor(r), req.Instance); e != nil {
+	sess, e := a.sessionForWrite(r)
+	if e != nil {
+		writeErr(w, e)
+		return
+	}
+	if e := a.Revoke(sess, req.Instance); e != nil {
 		writeErr(w, e)
 		return
 	}

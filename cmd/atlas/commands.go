@@ -11,6 +11,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"github.com/spiffe/go-spiffe/v2/spiffeid"
 )
 
 // Exit codes: 0 ok · 1 error · 2 usage · 3 verify produced a non-accept verdict
@@ -68,10 +70,21 @@ func cmdVerify(out io.Writer, c *client, args []string) int {
 	bundle := fs.String("bundle", "trust-bundle.json", "trust bundle file (with --offline)")
 	maxStale := fs.Duration("max-staleness", 5*time.Minute, "your freshness budget R for the bundled revocation snapshot (with --offline)")
 	requireScope := fs.String("require-scope", "", "authorize a specific action: pass only if the capability is valid AND grants this scope (turns verify into an authz gate for a tool adapter)")
+	presenterStr := fs.String("presenter", "", "authenticated presenter SPIFFE ID (with --offline and --require-presenter)")
+	requirePresenter := fs.Bool("require-presenter", false, "require presenter SPIFFE ID to match record delegate (with --offline)")
 	asJSON := fs.Bool("json", false, "output structured JSON")
 	quiet := fs.Bool("q", false, "suppress output; rely on exit code (0 accept, 3 reject/inconclusive)")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
+	}
+	var presenterID spiffeid.ID
+	if *presenterStr != "" {
+		id, err := spiffeid.FromString(*presenterStr)
+		if err != nil {
+			fmt.Fprintln(out, "verify: invalid --presenter SPIFFE ID:", err)
+			return exitUsage
+		}
+		presenterID = id
 	}
 	rec, err := readRecord(fs.Args())
 	if err != nil {
@@ -79,7 +92,11 @@ func cmdVerify(out io.Writer, c *client, args []string) int {
 		return exitUsage
 	}
 	if *offline {
-		return verifyOfflineWithOptions(out, *bundle, rec, *maxStale, *requireScope, *asJSON, *quiet)
+		return verifyOfflineWithOptions(out, *bundle, rec, *maxStale, *requireScope, presenterID, *requirePresenter, *asJSON, *quiet)
+	}
+	if *requirePresenter || *presenterStr != "" {
+		fmt.Fprintln(out, "verify: --presenter and --require-presenter require --offline (online verification derives presenter from mTLS)")
+		return exitUsage
 	}
 	r, err := c.verify(rec)
 	if err != nil {

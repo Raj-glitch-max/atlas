@@ -37,7 +37,7 @@ console.log(`issue           ${grant.instance}`);
 
 const v1 = await atlas.verify(grant.record);
 assert(v1.decision === Decision.Accept, `fresh record verifies Accept (got ${v1.decision})`);
-assert(v1.trace.length === 5, `trace has five checks (got ${v1.trace.length})`);
+assert(v1.trace.length === 6, `trace has six checks (got ${v1.trace.length})`);
 console.log(`verify          ${v1.decision}  (${v1.latencyMicros}µs, ${v1.trace.length} checks)`);
 
 await atlas.revoke(grant.instance);

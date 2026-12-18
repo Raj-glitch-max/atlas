@@ -177,16 +177,32 @@ func TestRateLimiterHardCapAndSweep(t *testing.T) {
 	rl := newRateLimiter(60, clk)
 	rl.maxBuckets = 3
 
-	if !rl.allow("10.0.0.1") || !rl.allow("10.0.0.2") || !rl.allow("10.0.0.3") {
-		t.Fatal("first 3 unseen IPs should be allowed")
+	if !rl.allow("10.0.0.1") {
+		t.Fatal("10.0.0.1 should be allowed")
 	}
-	// At cap -> 4th unseen IP rejected.
-	if rl.allow("10.0.0.4") {
-		t.Fatal("4th unseen IP should be rejected at maxBuckets cap")
+	clk.t = clk.t.Add(10 * time.Millisecond)
+	if !rl.allow("10.0.0.2") {
+		t.Fatal("10.0.0.2 should be allowed")
+	}
+	clk.t = clk.t.Add(10 * time.Millisecond)
+	if !rl.allow("10.0.0.3") {
+		t.Fatal("10.0.0.3 should be allowed")
+	}
+	// At cap -> 4th unseen IP evicts oldest (10.0.0.1) and succeeds instead of locking out new IPs.
+	clk.t = clk.t.Add(10 * time.Millisecond)
+	if !rl.allow("10.0.0.4") {
+		t.Fatal("4th unseen IP should evict LRU bucket and be allowed")
+	}
+	rl.mu.Lock()
+	_, hasOldest := rl.buckets["10.0.0.1"]
+	n := len(rl.buckets)
+	rl.mu.Unlock()
+	if hasOldest || n != 3 {
+		t.Fatalf("expected LRU bucket evicted and len=3, got hasOldest=%v len=%d", hasOldest, n)
 	}
 	// Advance past bucketTTL -> sweep clears idle buckets and allows new IP.
 	clk.t = clk.t.Add(defaultBucketTTL + time.Second)
-	if !rl.allow("10.0.0.4") {
+	if !rl.allow("10.0.0.5") {
 		t.Fatal("unseen IP should be allowed after idle buckets expire and are swept")
 	}
 }
@@ -265,5 +281,97 @@ func TestProductionModeFailClosed(t *testing.T) {
 		StorePath: storePath,
 	}, clk); err != nil {
 		t.Fatalf("valid Prod config failed: %v", err)
+	}
+}
+
+func TestSandboxLocksDownBackupSessionAndUnknownRevoke(t *testing.T) {
+	clk := &fixedClock{t: time.Unix(1_800_000_000, 0).UTC()}
+	app, err := NewApp(Config{Domain: "domain-a.test", Sandbox: true}, clk)
+	if err != nil {
+		t.Fatalf("NewApp: %v", err)
+	}
+	h := app.Router()
+
+	// Unauthenticated sandbox disables /backup -> 403.
+	recBackup := httptest.NewRecorder()
+	h.ServeHTTP(recBackup, httptest.NewRequest(http.MethodGet, "/backup", nil))
+	if recBackup.Code != http.StatusForbidden {
+		t.Fatalf("GET /backup in unauthenticated sandbox = %d, want 403", recBackup.Code)
+	}
+
+	// Missing X-Atlas-Session on /issue and /revoke -> 400 (no fallback to a.def).
+	issueBody := `{"principal":"spiffe://domain-a.test/p","delegate":"spiffe://domain-b.test/d","scope":["read:orders"]}`
+	recIss := httptest.NewRecorder()
+	h.ServeHTTP(recIss, httptest.NewRequest(http.MethodPost, "/issue", strings.NewReader(issueBody)))
+	if recIss.Code != http.StatusBadRequest {
+		t.Fatalf("POST /issue without X-Atlas-Session in sandbox = %d, want 400", recIss.Code)
+	}
+
+	recRev := httptest.NewRecorder()
+	h.ServeHTTP(recRev, httptest.NewRequest(http.MethodPost, "/revoke", strings.NewReader(`{"instance":"0123456789abcdef0123456789abcdef"}`)))
+	if recRev.Code != http.StatusBadRequest {
+		t.Fatalf("POST /revoke without X-Atlas-Session in sandbox = %d, want 400", recRev.Code)
+	}
+
+	// With valid X-Atlas-Session, revoking an unknown/never-issued instance -> 404.
+	reqUnknown := httptest.NewRequest(http.MethodPost, "/revoke", strings.NewReader(`{"instance":"0123456789abcdef0123456789abcdef"}`))
+	reqUnknown.Header.Set(sessionHeader, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	recUnknown := httptest.NewRecorder()
+	h.ServeHTTP(recUnknown, reqUnknown)
+	if recUnknown.Code != http.StatusNotFound {
+		t.Fatalf("POST /revoke unknown instance in sandbox = %d, want 404 (%s)", recUnknown.Code, recUnknown.Body.String())
+	}
+
+	// Default store in sandbox has bounded limits too.
+	if app.def.maxDelegations != sandboxMaxDelegations {
+		t.Fatalf("sandbox a.def maxDelegations = %d, want %d", app.def.maxDelegations, sandboxMaxDelegations)
+	}
+}
+
+func TestRequirePresenterEnforcement(t *testing.T) {
+	clk := &fixedClock{t: time.Unix(1_800_000_000, 0).UTC()}
+	app, err := NewApp(Config{Domain: "domain-a.test", RequirePresenter: true}, clk)
+	if err != nil {
+		t.Fatalf("NewApp: %v", err)
+	}
+	res, apiErr := app.Issue(app.def, "spiffe://domain-a.test/p", "spiffe://domain-b.test/agent/worker", []string{"read:orders"}, time.Hour)
+	if apiErr != nil {
+		t.Fatalf("Issue: %+v", apiErr)
+	}
+
+	// Over plain HTTP (no mTLS peer cert), presenter is absent -> must reject with PresenterAbsent.
+	body, _ := json.Marshal(map[string]string{"record": res.Record})
+	rec := httptest.NewRecorder()
+	app.Router().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/verify", bytes.NewReader(body)))
+	if rec.Code != 200 {
+		t.Fatalf("POST /verify status = %d", rec.Code)
+	}
+	var vr VerifyResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &vr); err != nil {
+		t.Fatal(err)
+	}
+	if vr.Accept || vr.Decision != "reject" {
+		t.Fatalf("expected reject when RequirePresenter=true and no presenter supplied, got %+v", vr)
+	}
+	if len(vr.Causes) == 0 || vr.Causes[0] != "PresenterAbsent" {
+		t.Fatalf("expected PresenterAbsent cause, got %v", vr.Causes)
+	}
+}
+
+func TestInvalidModeAndStoreGraphNilSafety(t *testing.T) {
+	clk := &fixedClock{t: time.Unix(1_800_000_000, 0).UTC()}
+	if _, err := NewApp(Config{Domain: "domain-a.test", Mode: "bogus"}, clk); err == nil {
+		t.Fatal("expected NewApp to reject unknown Mode even without PermissionsFile")
+	}
+
+	s := NewStore(filepath.Join(t.TempDir(), "state.json"))
+	s.order = append(s.order, "missing-instance")
+	g := s.Graph()
+	if len(g.Edges) != 0 {
+		t.Fatalf("expected 0 graph edges for missing instance, got %d", len(g.Edges))
+	}
+	s.dirty = true
+	if err := s.Flush(); err != nil {
+		t.Fatalf("Flush with nil order ref failed: %v", err)
 	}
 }

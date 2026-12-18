@@ -332,7 +332,7 @@ function animateCount(el) {
   requestAnimationFrame(step);
 }
 
-function initScrollEffects() {
+function initScrollEffects(probePromise) {
   if (reduce) {
     $$(".reveal").forEach((el) => el.classList.add("is-visible"));
     return;
@@ -567,9 +567,10 @@ function initScrollEffects() {
 
     const cns = $("#verify .console");
     if (cns) {
-      const cnsIO = new IntersectionObserver((entries) => {
+      const cnsIO = new IntersectionObserver(async (entries) => {
         if (entries[0]?.isIntersecting) {
           cnsIO.disconnect();
+          if (probePromise) await probePromise;
           setTimeout(runVerify, 280);
         }
       }, { threshold: 0.25 });
@@ -605,9 +606,9 @@ function init() {
   const mesh = createHeroMesh($("#hero-mesh"), $(".hero"));
   initHeroEngine(mesh);
   initCopyQuickstart();
-  initScrollEffects();
+  const probePromise = probeServer();
+  initScrollEffects(probePromise);
   requestAnimationFrame(() => document.body.classList.add("ready"));
-  probeServer();
 }
 
 if (document.readyState === "loading") {

@@ -152,7 +152,7 @@
     },
     {
       "name": "presenter-binding-enabled-self-delegation",
-      "description": "Verification with presenter binding enabled for self-delegation (principal == delegate)",
+      "description": "Verification with presenter binding enabled for self-delegation (presenter matches delegate so presenter_binding passes, while identity_binding rejects BindingMismatch)",
       "policy": {
         "R": "2s",
         "skewTolerance": "30s",
@@ -167,11 +167,11 @@
         "issuerKeyId": "authority-key-1"
       },
       "presenter": "spiffe://example.org/workload-a",
-      "expect": "Accept",
-      "causes": [],
+      "expect": "Reject",
+      "causes": ["BindingMismatch"],
       "trace": {
         "checks": [
-          {"name": "identity_binding", "outcome": "Pass"},
+          {"name": "identity_binding", "outcome": "FailDefinitive", "cause": "BindingMismatch"},
           {"name": "integrity", "outcome": "Pass"},
           {"name": "expiry", "outcome": "Pass"},
           {"name": "scope_integrity", "outcome": "Pass"},

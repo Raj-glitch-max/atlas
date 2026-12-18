@@ -69,8 +69,8 @@
             </div>
             <div class="qs-code mono" id="quickstartCode">
               <div class="qs-line"><span class="cmd">git</span> <span class="arg">clone https://github.com/Raj-glitch-max/atlas &amp;&amp; cd atlas</span></div>
-              <div class="qs-line"><span class="cmd">go</span> <span class="arg">run ./cmd/atlas-server</span> <span class="flg">-sandbox</span></div>
-              <div class="qs-line"><span class="cmd">go</span> <span class="arg">run ./cmd/atlas verify</span> <span class="flg">--offline --bundle ./trust-bundle.json</span></div>
+              <div class="qs-line"><span class="cmd">go</span> <span class="arg">run ./cmd/atlas-server</span></div>
+              <div class="qs-line"><span class="cmd">go</span> <span class="arg">run ./cmd/atlas bundle &amp;&amp; go run ./cmd/atlas delegate</span> <span class="flg">--principal spiffe://domain-a.test/api --delegate spiffe://domain-b.test/agent --scope read:orders</span> <span class="cmd">-q</span> <span class="arg">| go run ./cmd/atlas verify</span> <span class="flg">--offline --bundle trust-bundle.json -</span></div>
             </div>
           </div>
         </div>
@@ -243,7 +243,7 @@ notifier <span class="k">slack:post:launches</span>        <span class="c">5m</s
   <div class="wrap">
     <div class="eyebrow reveal"><span class="ln"></span>The verification</div>
     <h2 class="h-2 reveal d1" style="margin-top:18px;max-width:22ch">Watch the signature travel the trust path.</h2>
-    <p class="lede reveal d2" style="margin-top:18px">Five checks, in order, against the presented record. No hidden state — the trace below is the whole story.</p>
+    <p class="lede reveal d2" style="margin-top:18px">Six checks, in order, against the presented record. No hidden state — the trace below is the whole story.</p>
 
     <div class="sim-banner reveal d2" id="simBanner" hidden>
       <span class="sb-dot"></span>

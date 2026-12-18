@@ -18,7 +18,7 @@ services:
     region: oregon
     plan: starter
     dockerfilePath: ./deploy/Dockerfile
-    dockerContext: ..
+    dockerContext: .
     # The Dockerfile has:
     #   ENTRYPOINT ["atlas-server"]
     #   CMD ["-store", "/data/state.json", "-key", "/data/authority.key"]
@@ -39,7 +39,7 @@ services:
         # Required in production mode (all operational endpoints except /health)
         sync: false
       - key: ATLAS_ALLOW_ORIGIN
-        # Pin to your UI origin in production, e.g. https://atlas-ui.onrender.com
+        # Comma-separated UI origins allowed for CORS, e.g. https://atlas-ui.onrender.com
         # Omitted by default (fail-closed)
         sync: false
       - key: ATLAS_TRUST_DOMAIN

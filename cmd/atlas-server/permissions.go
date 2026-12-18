@@ -69,23 +69,3 @@ func (s strictPermissionSource) PermissionsOf(principal spiffeid.ID) (issuance.P
 	}
 	return set, true
 }
-
-// sandboxPermissionSource wraps a permission source and ONLY allows delegations
-// where the delegate is the SAME principal (self-delegation). This implements
-// the "sandbox" mode (R2) for safe experimentation.
-type sandboxPermissionSource struct {
-	inner issuance.PermissionSource
-}
-
-func (s sandboxPermissionSource) PermissionsOf(principal spiffeid.ID) (issuance.PermissionSet, bool) {
-	set, ok := s.inner.PermissionsOf(principal)
-	if !ok {
-		return issuance.PermissionSet{}, false
-	}
-	// In sandbox mode, the principal can ONLY delegate to itself.
-	// The issuer will check that the delegate matches the principal.
-	// We signal this by returning a special set that only contains a
-	// "self" marker, but the actual check is in the authority.
-	// For simplicity, we just return the set and the authority handles it.
-	return set, true
-}

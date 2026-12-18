@@ -185,10 +185,10 @@ func loadAndValidateBundle(bundlePath string) (*loadedBundle, error) {
 // the bundle — no server, no network. When requireScope is non-empty it also
 // applies the authorization gate (valid AND grants the action).
 func verifyOffline(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string) int {
-	return verifyOfflineWithOptions(out, bundlePath, rec, maxStaleness, requireScope, false, false)
+	return verifyOfflineWithOptions(out, bundlePath, rec, maxStaleness, requireScope, spiffeid.ID{}, false, false, false)
 }
 
-func verifyOfflineWithOptions(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string, asJSON, quiet bool) int {
+func verifyOfflineWithOptions(out io.Writer, bundlePath, rec string, maxStaleness time.Duration, requireScope string, presenter spiffeid.ID, requirePresenter, asJSON, quiet bool) int {
 	lb, err := loadAndValidateBundle(bundlePath)
 	if err != nil {
 		fmt.Fprintln(out, "offline verify:", err)
@@ -198,7 +198,7 @@ func verifyOfflineWithOptions(out io.Writer, bundlePath, rec string, maxStalenes
 
 	// The real Verification Core, composed locally. --max-staleness is the
 	// relying party's own freshness policy (R).
-	policy, err := verify.NewPolicy(maxStaleness, 30*time.Second, false)
+	policy, err := verify.NewPolicy(maxStaleness, 30*time.Second, requirePresenter)
 	if err != nil {
 		fmt.Fprintln(out, "offline verify: policy:", err)
 		return exitError
@@ -209,7 +209,7 @@ func verifyOfflineWithOptions(out io.Writer, bundlePath, rec string, maxStalenes
 		return exitError
 	}
 	start := time.Now()
-	verdict, trace := v.Verify([]byte(rec), spiffeid.ID{})
+	verdict, trace := v.Verify([]byte(rec), presenter)
 	elapsed := time.Since(start)
 	snapAge := time.Since(b.Revocation.AsOf)
 

@@ -19,13 +19,13 @@ Atlas is scoped to *one issuing domain, one relying domain*. Three-plus-domain
 federation, brokered trust, and transitive bundles are out of scope (C3,
 ER17).
 
-## 3. Within-window replay is not prevented (FM8)
+## 3. Within-window replay is not prevented over plain HTTP (FM8)
 
-A valid record intercepted in flight can be presented by anyone until it
-expires or is revoked — records are bearer assertions. Mitigations available
-today: short TTLs (default 1h; set minutes for agent tasks), scope narrowness,
-and revocation. Proof-of-possession binding (record usable only by the
-delegate's own key) is the roadmapped fix, not a shipped one.
+Over plain HTTP (without presenter binding enabled), a valid record intercepted
+in flight can be presented by anyone until it expires or is revoked — records
+are bearer assertions. Mitigations available today: short TTLs (default 1h; set
+minutes for agent tasks), scope narrowness, revocation, and enabling presenter
+binding (`-mtls` + `-require-presenter` on `atlas-server`, or `--require-presenter --presenter` on offline `atlas verify`) so the presented record's delegate must match the authenticated peer SPIFFE ID. Proof-of-possession key binding (`cnf` in the JWS envelope itself) is roadmapped, not shipped.
 
 ## 4. Key rotation is manual
 
@@ -35,16 +35,15 @@ ceremony, overlap-window tooling, or revocation-of-a-key story shipped yet.
 The authority key sits in one PEM file (0600). An HSM/KMS integration does not
 exist.
 
-## 5. The server is a dev-grade deployment today
+## 5. Single-node file persistence (v1 architecture boundary)
 
-TLS (`-tls-cert`/`-tls-key`), per-IP rate limiting (`-rate-limit`), optional
-bearer auth on mutating endpoints, pinned CORS, and a hardened container
-(distroless, nonroot, read-only rootfs) do now exist. What is still missing is
-what makes it *dev-grade*: **no multi-tenant isolation, single-node only, no
-HA, no horizontal scale.** The state store is an atomic-write JSON snapshot —
-correct, durable, and honest about scale: it is not a database. The seams for
-replacing it (a `Store` interface, a stateless engine) exist; a clustered
-deployment does not.
+TLS (`-tls-cert`/`-tls-key`), SPIFFE mTLS (`-mtls` + `-require-presenter`), per-IP
+rate limiting (`-rate-limit`), bearer auth on all operational endpoints except
+`/health`, pinned CORS, and a hardened container (distroless, nonroot, read-only
+rootfs) are built in. V1 intentionally remains **single-node only — no
+multi-tenant isolation, no clustering/HA, and no SQL/Postgres database**: the
+state store is an atomic-write JSON snapshot on local disk. The `DelegationStore`
+seam exists for a future database backend, not shipped in V1.
 
 One consequence worth stating plainly, and one partial mitigation.
 

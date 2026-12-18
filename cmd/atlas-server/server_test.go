@@ -204,7 +204,7 @@ func TestCORSPreflight(t *testing.T) {
 }
 
 // DEFECT D3: Unauthenticated caller can POST /issue for any principal in the server's domain when no api key is set.
-// The committed Railway start command passes no api key.
+// Kept to verify local dev mode (no -api-key / -prod / PORT) still permits explicit local testing.
 // This test asserts the CURRENT WRONG behavior: /issue succeeds without authentication.
 // After fix, this test should be renamed TestD3_UnauthenticatedIssueRefused and inverted.
 func TestDefectD3_UnauthenticatedIssue(t *testing.T) {

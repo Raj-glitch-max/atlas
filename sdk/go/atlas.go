@@ -293,7 +293,7 @@ func (c *Client) Issue(ctx context.Context, p IssueParams) (*Grant, error) {
 	return &g, nil
 }
 
-// Verify runs the five-check verification against a presented record.
+// Verify runs the six-check verification against a presented record.
 func (c *Client) Verify(ctx context.Context, record string) (*VerifyResult, error) {
 	var v VerifyResult
 	if err := c.call(ctx, http.MethodPost, "/verify", map[string]any{"record": record}, &v); err != nil {
